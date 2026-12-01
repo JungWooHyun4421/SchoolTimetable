@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+
+{% block title %}{% if role == 'admin' %}관리자 PIN 확인{% else %}선생님 PIN 확인{% endif %} · {{ school_name }}{% endblock %}
+
+{% block content %}
+<div class="container-narrow">
+  <section class="auth-card" aria-labelledby="login-heading">
+    <h1 id="login-heading" class="auth-title">
+      {% if role == 'admin' %}관리자 인증{% else %}{{ school_name }} 출석부{% endif %}
+    </h1>
+    <p class="auth-subtitle">
+      {% if role == 'admin' %}
+      관리자 페이지 접근을 위해 설정된 관리자 PIN을 입력해 주세요.
+      {% else %}
+      출석 확인 화면 접근을 위해 학교 공용 PIN을 입력해 주세요.
+      {% endif %}
+    </p>
+
+    <form id="pin-login-form" class="auth-form">
+      <input type="hidden" id="login-role" value="{{ role }}">
+      <input type="hidden" id="login-next" value="{{ next_url }}">
+      <label for="pin-input" class="sr-only">PIN 번호</label>
+      <input
+        id="pin-input"
+        type="password"
+        inputmode="numeric"
+        class="apple-search-input pin-input"
+        placeholder="PIN 입력"
+        autocomplete="current-password"
+        required
+        autofocus
+      >
+      <button type="submit" id="pin-submit-btn" class="btn-pill-primary auth-submit-btn">확인</button>
+      <p id="pin-error" class="auth-error" role="alert" hidden></p>
+    </form>
+
+    <p class="auth-notice">
+      안내: PIN 잠금은 교내 내부망 보조 기능입니다. 외부 인터넷 직접 노출 대신 내부망 전용 운영을 권장합니다.
+    </p>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const form = document.getElementById("pin-login-form");
+    const pinInput = document.getElementById("pin-input");
+    const errEl = document.getElementById("pin-error");
+    const submitBtn = document.getElementById("pin-submit-btn");
+    if (!form || !pinInput) return;
+
+    form.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      if (errEl) errEl.hidden = true;
+      submitBtn.disabled = true;
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            pin: pinInput.value.trim(),
+            role: document.getElementById("login-role").value,
+            next: document.getElementById("login-next").value
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || "PIN 번호가 일치하지 않습니다.");
+        }
+        window.location.href = data.next || "/";
+      } catch (err) {
+        if (errEl) {
+          errEl.textContent = err.message || "인증에 실패했습니다.";
+          errEl.hidden = false;
+        }
+        pinInput.select();
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  })();
+</script>
+{% endblock %}

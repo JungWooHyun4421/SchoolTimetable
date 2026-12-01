@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+
+{% block title %}{{ roster.lesson.period_code }} {{ roster.lesson.subject }} · {{ school_name }}{% endblock %}
+
+{% block subnav %}
+<div class="sub-nav-frosted">
+  <div class="sub-nav-inner is-stacked-subnav">
+    <div class="sub-nav-top-row">
+      <a href="/timetable?teacher={{ roster.lesson.teacher_name | urlencode }}" class="btn-pearl">← 시간표</a>
+      <h1 class="sub-nav-title">{{ roster.lesson.period_code }} · {{ roster.lesson.subject }} ({{ roster.lesson.room_code }})</h1>
+    </div>
+
+    <div class="sub-nav-controls-row">
+      <div class="sub-nav-left">
+        <button
+          type="button"
+          class="mobile-filter-toggle"
+          data-mobile-filter-toggle="1"
+          aria-expanded="false"
+        >필터 ▾</button>
+
+        <input
+          id="roster-student-search"
+          type="search"
+          class="apple-search-compact mobile-filter-item"
+          placeholder="학번·이름 검색"
+          aria-label="출석 확인 학생 검색"
+          autocomplete="off"
+        >
+      </div>
+
+      <div class="sub-nav-right">
+        <form method="get" action="/roster" class="mobile-filter-item">
+          <input type="hidden" name="lesson_id" value="{{ roster.lesson.lesson_id }}">
+          <input type="hidden" name="teacher" value="{{ roster.lesson.teacher_name }}">
+          <input
+            type="date"
+            name="date"
+            value="{{ roster.att_date }}"
+            class="apple-date"
+            aria-label="날짜 선택"
+            onchange="this.form.submit()"
+          >
+        </form>
+
+        <button
+          type="button"
+          id="lesson-all-present-btn"
+          class="btn-pill-primary"
+          data-all-checked="{{ '1' if roster.counts['출석'] == (roster.students | length) and (roster.students | length) > 0 else '0' }}"
+        >전체 출석</button>
+
+        <span class="present-headcount-badge" id="roster-live-count">
+          출석 {{ roster.counts['출석'] }} / {{ roster.students | length }}명
+        </span>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<div
+  class="container-narrow"
+  id="roster-root"
+  data-att-date="{{ roster.att_date }}"
+  data-period-code="{{ roster.lesson.period_code }}"
+  data-lesson-id="{{ roster.lesson.lesson_id }}"
+>
+  <div class="card-sheet">
+    <div class="scroll-x">
+      <table class="roster-table">
+        <thead>
+          <tr>
+            <th scope="col">학번</th>
+            <th scope="col">이름</th>
+            <th scope="col" class="center-col">출석</th>
+            <th scope="col">담임</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for st in roster.students %}
+          <tr
+            class="roster-student-row {% if st.absence_reason %}has-reason{% endif %}"
+            data-student-id="{{ st.student_id }}"
+            data-student-search="{{ st.student_id }} {{ st.name }} {{ st.class_display_name }}"
+          >
+            <td class="tabular-col">{{ st.student_id }}</td>
+            <td><strong>{{ st.name }}</strong></td>
+            <td class="center-col">
+              <label class="check-tap">
+                <input
+                  type="checkbox"
+                  class="att-checkbox"
+                  data-att-checkbox="1"
+                  data-att-date="{{ roster.att_date }}"
+                  data-period-code="{{ roster.lesson.period_code }}"
+                  data-student-id="{{ st.student_id }}"
+                  {% if st.attendance.checked %}checked{% endif %}
+                  aria-label="{{ st.student_id }} {{ st.name }} 출석"
+                >
+              </label>
+            </td>
+            <td>{{ st.homeroom_teacher }}</td>
+          </tr>
+          <tr
+            class="roster-reason-row"
+            data-reason-row-for="{{ st.student_id }}"
+            data-att-date="{{ roster.att_date }}"
+            {% if not st.absence_reason %}hidden{% endif %}
+          >
+            <td colspan="4" class="roster-reason-cell">
+              <span class="roster-reason-label">사유</span>
+              <span class="roster-reason-text" data-reason-text-for="{{ st.student_id }}">{{ st.absence_reason }}</span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const input = document.getElementById("roster-student-search");
+    const rows = Array.from(document.querySelectorAll("#roster-root tr.roster-student-row"));
+    if (!input || rows.length === 0) return;
+
+    input.addEventListener("input", function () {
+      const q = input.value.trim().toLowerCase();
+      rows.forEach(function (row) {
+        const meta = (row.getAttribute("data-student-search") || "").toLowerCase();
+        const visible = !q || meta.includes(q);
+        row.style.display = visible ? "" : "none";
+        const sid = row.getAttribute("data-student-id");
+        const reasonRow = document.querySelector('tr[data-reason-row-for="' + sid + '"]');
+        if (reasonRow) {
+          reasonRow.style.display = visible ? "" : "none";
+        }
+      });
+    });
+  })();
+</script>
+{% endblock %}

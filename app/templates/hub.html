@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block title %}{{ teacher.name }} · {{ school_name }}{% endblock %}
+
+{% block content %}
+<div class="container-narrow">
+  <h1 class="display-headline">{{ teacher.name }}</h1>
+
+  <div class="hub-grid">
+    <a
+      href="/homeroom?class_code={{ teacher.homeroom_class_code | urlencode }}&teacher={{ teacher.name | urlencode }}"
+      class="hub-card"
+    >
+      <span class="hub-card-title">반 관리</span>
+      <span class="hub-card-sub">{{ teacher.homeroom_display_name }}</span>
+    </a>
+
+    <a
+      href="/timetable?teacher={{ teacher.name | urlencode }}"
+      class="hub-card"
+    >
+      <span class="hub-card-title">과목 관리</span>
+      <span class="hub-card-sub">시간표</span>
+    </a>
+  </div>
+</div>
+{% endblock %}

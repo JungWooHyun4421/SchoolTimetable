@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+
+{% block title %}{{ class_day.class_info.display_name }} · {{ school_name }}{% endblock %}
+
+{% block subnav %}
+<div class="sub-nav-frosted">
+  <div class="sub-nav-inner is-stacked-subnav">
+    <div class="sub-nav-top-row">
+      <h1 class="sub-nav-title">{{ class_day.class_info.display_name }}</h1>
+
+      <div class="sub-nav-headcount" role="status" aria-live="polite">
+        <button
+          type="button"
+          class="mobile-filter-toggle"
+          data-mobile-filter-toggle="1"
+          aria-expanded="false"
+        >필터 ▾</button>
+        <button
+          type="button"
+          class="btn-pill-primary mobile-only-all-btn"
+          data-mobile-class-all="1"
+          data-all-checked="{{ '1' if class_day.all_checked else '0' }}"
+        >전체 출석</button>
+        <span class="present-headcount-badge" id="hr-present-students">
+          출석 {{ class_day.attended_student_count }} / {{ class_day.class_info.student_count }}명
+        </span>
+      </div>
+    </div>
+
+    <div class="sub-nav-controls-row is-collapsible-controls">
+      <input
+        id="hr-student-search"
+        type="search"
+        class="apple-search-compact"
+        placeholder="학번·이름 검색"
+        aria-label="학생 검색"
+        autocomplete="off"
+      >
+
+      <div class="sub-nav-right">
+        <div class="chip-row" role="group" aria-label="요일 선택">
+          {% for d in days %}
+          <a
+            href="/homeroom?class_code={{ class_day.class_info.class_code | urlencode }}&day={{ d }}&date={{ week_dates[d] }}{% if nav_teacher_name %}&teacher={{ nav_teacher_name | urlencode }}{% endif %}"
+            class="day-chip {% if d == selected_day %}is-active{% elif week_dates[d] == today_iso %}is-today{% endif %}"
+          >{{ d }}</a>
+          {% endfor %}
+        </div>
+
+        <form method="get" action="/homeroom">
+          <input type="hidden" name="class_code" value="{{ class_day.class_info.class_code }}">
+          {% if nav_teacher_name %}
+          <input type="hidden" name="teacher" value="{{ nav_teacher_name }}">
+          {% endif %}
+          <input
+            type="date"
+            name="date"
+            value="{{ selected_date }}"
+            class="apple-date"
+            aria-label="날짜 선택"
+            onchange="this.form.submit()"
+          >
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<div
+  class="container-wide"
+  id="homeroom-root"
+  data-att-date="{{ selected_date }}"
+  data-day="{{ selected_day }}"
+  data-class-code="{{ class_day.class_info.class_code }}"
+  data-student-total="{{ class_day.class_info.student_count }}"
+>
+  <div class="card-sheet">
+    <div class="homeroom-scroll-box">
+      <table class="hr-table">
+        <thead>
+          <tr>
+            <th scope="col" class="sticky-col">학생</th>
+            <th scope="col" class="bulk-col">
+              <button
+                type="button"
+                id="class-all-present-btn"
+                class="btn-pill-primary"
+                data-all-checked="{{ '1' if class_day.all_checked else '0' }}"
+              >전체 출석</button>
+            </th>
+            {% for p_no in period_numbers %}
+            {% set is_after_lunch = (lunch_after_period > 0 and p_no == lunch_after_period + 1) %}
+            <th
+              scope="col"
+              class="{% if selected_date == today_iso and current_period_info.period_no == p_no %}is-current-period{% endif %}{% if is_after_lunch %} is-after-lunch{% endif %}"
+              {% if is_after_lunch %}title="중식 {{ lunch_schedule[0] }} ~ {{ lunch_schedule[1] }}"{% endif %}
+            >
+              <div>{{ p_no }}교시</div>
+              <div class="th-time">{{ period_schedule[p_no][0] }}~{{ period_schedule[p_no][1] }}</div>
+            </th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for st in class_day.students %}
+          <tr data-student-row="1" data-student-search="{{ st.student_id }} {{ st.name }}">
+            <td class="sticky-col">
+              <span class="st-code">{{ st.student_id }}</span>
+              <span class="st-name">{{ st.name }}</span>
+            </td>
+            <td class="bulk-col"><div class="bulk-cell-stack">
+              <button type="button" class="btn-pearl student-day-btn{% if st.all_checked %} is-selected{% endif %}" data-student-id="{{ st.student_id }}" data-all-checked="{{ '1' if st.all_checked else '0' }}">종일 출석</button>
+              <input type="text" class="absence-reason-input" maxlength="15" value="{{ st.absence_reason }}" placeholder="사유" data-reason-input="1" data-att-date="{{ selected_date }}" data-student-id="{{ st.student_id }}" aria-label="{{ st.student_id }} {{ st.name }} 사유" autocomplete="off">
+            </div></td>
+            {% for p_no in period_numbers %}
+              {% set p_code = selected_day ~ p_no %}
+              {% set cell = st.periods[p_code] %}
+              {% set is_after_lunch = (lunch_after_period > 0 and p_no == lunch_after_period + 1) %}
+              {% if cell %}
+<td class="period-cell{% if is_after_lunch %} is-after-lunch{% endif %}"><div class="period-subj">{{ cell.subject }}</div><label class="check-tap"><input type="checkbox" class="att-checkbox" data-att-checkbox="1" data-homeroom-cascade="1" data-period-no="{{ p_no }}" data-att-date="{{ selected_date }}" data-period-code="{{ p_code }}" data-student-id="{{ st.student_id }}"{% if cell.attendance.checked %} checked{% endif %} aria-label="{{ st.student_id }} {{ st.name }} {{ p_no }}교시 출석"></label></td>
+              {% else %}
+<td class="period-cell{% if is_after_lunch %} is-after-lunch{% endif %}">-</td>
+              {% endif %}
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 모바일 세로 전용 B안: 가로 스크롤 없는 분할 미니칩 학생 카드 -->
+  <div class="mobile-b-card-list" aria-label="모바일 출석 확인 카드 목록">
+    {% for st in class_day.students %}
+<div class="mobile-b-card" data-mobile-student-card="1" data-student-id="{{ st.student_id }}" data-student-search="{{ st.student_id }} {{ st.name }}">
+<div class="mobile-b-card-top"><div class="mobile-b-st-info"><span class="mobile-b-id">{{ st.student_id }}</span><strong class="mobile-b-name">{{ st.name }}</strong></div><div class="mobile-b-actions"><button type="button" class="btn-pearl mobile-day-btn{% if st.all_checked %} is-selected{% endif %}" data-mobile-day-btn="1" data-student-id="{{ st.student_id }}" data-all-checked="{{ '1' if st.all_checked else '0' }}">종일</button><input type="text" class="mobile-reason-input" maxlength="15" value="{{ st.absence_reason }}" placeholder="사유" data-reason-input="1" data-att-date="{{ selected_date }}" data-student-id="{{ st.student_id }}" aria-label="{{ st.student_id }} {{ st.name }} 사유" autocomplete="off"></div></div>
+<div class="mobile-b-period-strip" style="grid-template-columns: repeat({{ period_numbers | length }}, minmax(0, 1fr));" role="group" aria-label="{{ st.name }} 교시별 출석">
+      {% for p_no in period_numbers %}
+        {% set p_code = selected_day ~ p_no %}
+        {% set cell = st.periods[p_code] %}
+        {% if cell %}
+<button type="button" class="mobile-pchip{% if cell.attendance.checked %} is-checked{% endif %}" data-mobile-pchip="1" data-period-no="{{ p_no }}" data-att-date="{{ selected_date }}" data-period-code="{{ p_code }}" data-student-id="{{ st.student_id }}" aria-pressed="{{ 'true' if cell.attendance.checked else 'false' }}" title="{{ cell.subject }}"><span class="mp-no">{{ p_no }}교시</span><span class="mp-subj">{{ cell.subject }}</span></button>
+        {% else %}
+<span class="mobile-pchip is-empty" aria-hidden="true"><span class="mp-no">{{ p_no }}교시</span><span class="mp-subj">-</span></span>
+        {% endif %}
+      {% endfor %}
+</div></div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const input = document.getElementById("hr-student-search");
+    const items = Array.from(
+      document.querySelectorAll("#homeroom-root tr[data-student-row], #homeroom-root [data-mobile-student-card]")
+    );
+    if (!input || items.length === 0) return;
+
+    input.addEventListener("input", function () {
+      const q = input.value.trim().toLowerCase();
+      items.forEach(function (el) {
+        const meta = (el.getAttribute("data-student-search") || "").toLowerCase();
+        el.style.display = (!q || meta.includes(q)) ? "" : "none";
+      });
+    });
+  })();
+</script>
+{% endblock %}

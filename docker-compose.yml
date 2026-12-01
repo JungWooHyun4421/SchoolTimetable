@@ -1,0 +1,15 @@
+services:
+  timetable-attendance:
+    build: .
+    container_name: school-timetable-attendance
+    ports:
+      - "${PORT:-8000}:8000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - TZ=Asia/Seoul
+      - DATA_DIR=/app/data
+      - ACCESS_PIN=${ACCESS_PIN:-}
+      - ADMIN_PIN=${ADMIN_PIN:-}
+      - SESSION_SECRET=${SESSION_SECRET:-}
+    restart: unless-stopped

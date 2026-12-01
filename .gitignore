@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Runtime data, uploaded timetables & personal info (NEVER commit!)
+data/
+*.db
+*.db-shm
+*.db-wal
+*.xls
+*.xlsx
+!sample_data/*.xlsx
+!sample_data/*.xls
+
+# Secrets & local env
+.env
+.env.local
+
+# Docker / Logs / Reports
+*.tar
+*.log
+logs-*.txt
+*.pdf
+.DS_Store
+Thumbs.db

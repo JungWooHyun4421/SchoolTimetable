@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block title %}{{ teacher.display_title }} · {{ school_name }}{% endblock %}
+
+{% block content %}
+<div class="container-wide">
+  <section class="riro-sheet" aria-labelledby="riro-heading">
+    <h1 id="riro-heading" class="riro-title">{{ teacher.display_title }}</h1>
+
+    <table class="riro-table">
+      <thead>
+        <tr>
+          <th scope="col" class="period-idx-col">교시</th>
+          {% for d in days %}
+          <th scope="col" class="{% if d == today_day_kr %}is-today{% endif %}">{{ d }}</th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in schedule.rows %}
+        <tr class="{% if current_period_info.period_no == row.period_no %}is-now-row{% endif %}">
+          <td class="period-idx-col {% if current_period_info.period_no == row.period_no %}is-now-period{% endif %}">
+            <span class="riro-pno">{{ row.period_no }}</span>
+            <span class="riro-ptime">{{ period_schedule[row.period_no][0] }}~{{ period_schedule[row.period_no][1] }}</span>
+          </td>
+          {% for d in days %}
+            {% set cell = row.cells[d] %}
+            <td class="{% if d == today_day_kr and current_period_info.period_no == row.period_no %}is-now-cell{% elif d == today_day_kr and cell %}is-today{% elif d == today_day_kr %}is-today-col{% endif %}">
+              {% if cell %}
+                {% if cell.has_roster and cell.lesson_id %}
+                <a
+                  href="/roster?lesson_id={{ cell.lesson_id }}&teacher={{ teacher.name | urlencode }}"
+                  class="riro-box-link"
+                  title="{{ cell.subject }} ({{ cell.room_code }})"
+                >
+                  <span class="riro-subj">{{ cell.subject }}</span>
+                  <span class="riro-teacher">{{ cell.teacher_name }}</span>
+                  <span class="riro-room">{{ cell.room_code }}</span>
+                </a>
+                {% else %}
+                <div class="riro-box-static" title="{{ cell.subject }} ({{ cell.room_code }})">
+                  <span class="riro-subj">{{ cell.subject }}</span>
+                  <span class="riro-teacher">{{ cell.teacher_name }}</span>
+                  <span class="riro-room">{{ cell.room_code }}</span>
+                </div>
+                {% endif %}
+              {% endif %}
+            </td>
+          {% endfor %}
+        </tr>
+
+        {% if lunch_after_period > 0 and row.period_no == lunch_after_period %}
+        <tr class="riro-lunch-row {% if current_period_info.state == 'lunch' %}is-now-lunch{% endif %}">
+          <td class="period-idx-col">중식</td>
+          <td colspan="5" class="riro-lunch-cell">{{ lunch_schedule[0] }} ~ {{ lunch_schedule[1] }}</td>
+        </tr>
+        {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+{% endblock %}

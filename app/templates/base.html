@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="{{ school_name }} 전학년 이동수업 시간표 및 실시간 출석 확인 시스템">
+  <title>{% block title %}{{ school_name }} 출석부{% endblock %}</title>
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="{{ static_url('favicon.svg') }}">
+  <link rel="apple-touch-icon" sizes="180x180" href="{{ static_url('apple-touch-icon.png') }}">
+  <link rel="stylesheet" href="{{ static_url('styles.css') }}">
+  <link rel="stylesheet" href="{{ static_url('mobile.css') }}" media="(max-width: 768px), (orientation: landscape) and (max-height: 520px)">
+</head>
+<body class="is-mobile-filter-collapsed">
+  <a href="#main-content" class="skip-link">본문 이동</a>
+
+  <header class="global-nav">
+    <nav class="global-nav-inner" aria-label="전역 메뉴">
+      <div class="global-nav-left">
+        {% if nav_teacher_name %}
+        <a
+          href="{% if nav_is_admin %}/admin{% elif nav_is_homeroom %}/hub?teacher={{ nav_teacher_name | urlencode }}{% elif nav_teacher_name == '초기 설정' %}/setup{% else %}/timetable?teacher={{ nav_teacher_name | urlencode }}{% endif %}"
+          class="global-nav-link"
+        >{{ nav_teacher_name }}</a>
+        {% else %}
+        <a href="/" class="global-nav-link">{{ school_name }}</a>
+        {% endif %}
+      </div>
+      <div class="global-nav-right">
+        {% if is_logged_in %}
+        <button type="button" id="nav-logout-btn" class="nav-logout-btn" title="PIN 잠금">잠금</button>
+        {% endif %}
+        <a href="/" class="nav-home-btn" aria-label="홈으로" title="홈으로">🏠</a>
+      </div>
+    </nav>
+  </header>
+
+  {% block subnav %}{% endblock %}
+
+  <main id="main-content">
+    {% block content %}{% endblock %}
+  </main>
+
+  <script src="{{ static_url('realtime.js') }}" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

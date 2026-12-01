@@ -1,0 +1,1304 @@
+{% extends "base.html" %}
+
+{% block title %}관리자 · {{ school_name }}{% endblock %}
+
+{% block subnav %}
+<div class="sub-nav-frosted">
+  <div class="sub-nav-inner is-stacked-subnav">
+    <div class="sub-nav-top-row">
+      <div class="admin-title-group">
+        <h1 class="sub-nav-title">관리자</h1>
+        <form method="get" action="/admin" id="admin-class-select-form" {% if selected_tab != 'classes' %}hidden{% endif %}>
+          <input type="hidden" name="day" value="{{ selected_day }}">
+          <input type="hidden" name="date" value="{{ selected_date }}">
+          <input type="hidden" name="tab" value="classes">
+          <select name="class_code" class="apple-select" aria-label="조회 반 선택" onchange="this.form.submit()">
+            {% for c in classes %}
+            <option value="{{ c.class_code }}" {% if c.class_code == selected_class_code %}selected{% endif %}>
+              {{ c.display_name }}{% if c.homeroom_teacher %} ({{ c.homeroom_teacher }}){% endif %}
+            </option>
+            {% endfor %}
+          </select>
+        </form>
+      </div>
+
+      <div class="sub-nav-headcount" role="status" aria-live="polite">
+        <button
+          type="button"
+          class="mobile-filter-toggle"
+          data-mobile-filter-toggle="1"
+          aria-expanded="false"
+          {% if selected_tab in ('edit', 'settings') %}hidden{% endif %}
+        >필터 ▾</button>
+        <button
+          type="button"
+          id="admin-mobile-all-btn"
+          class="btn-pill-primary mobile-only-all-btn"
+          data-mobile-class-all="1"
+          data-all-checked="{{ '1' if snapshot.class_day.all_checked else '0' }}"
+          {% if selected_tab != 'classes' %}hidden{% endif %}
+        >전체 출석</button>
+        <span class="present-headcount-badge" id="hr-present-students" {% if selected_tab != 'classes' %}hidden{% endif %}>
+          출석 {{ snapshot.class_day.attended_student_count }} / {{ snapshot.class_day.class_info.student_count }}명
+        </span>
+        <span class="present-headcount-badge" id="admin-overall-day-count" {% if selected_tab != 'students' %}hidden{% endif %}>
+          전체 출석 {{ snapshot.overall.day_attended_count }} / {{ snapshot.overall.total_students }}명
+        </span>
+      </div>
+    </div>
+
+    <div class="sub-nav-controls-row">
+      <div class="admin-tab-row" role="tablist" aria-label="관리자 조회 구분">
+        <button type="button" role="tab" aria-selected="{{ 'true' if selected_tab == 'classes' else 'false' }}" class="admin-tab-btn {% if selected_tab == 'classes' %}is-active{% endif %}" data-admin-tab="classes">반별</button>
+        <button type="button" role="tab" aria-selected="{{ 'true' if selected_tab == 'students' else 'false' }}" class="admin-tab-btn {% if selected_tab == 'students' %}is-active{% endif %}" data-admin-tab="students">학생별</button>
+        <button type="button" role="tab" aria-selected="{{ 'true' if selected_tab == 'edit' else 'false' }}" class="admin-tab-btn {% if selected_tab == 'edit' %}is-active{% endif %}" data-admin-tab="edit">시간표 수정</button>
+        <button type="button" role="tab" aria-selected="{{ 'true' if selected_tab == 'settings' else 'false' }}" class="admin-tab-btn {% if selected_tab == 'settings' %}is-active{% endif %}" data-admin-tab="settings">데이터·설정</button>
+      </div>
+
+      <div class="sub-nav-right is-collapsible-controls" id="admin-day-date-controls" {% if selected_tab in ('edit', 'settings') %}hidden{% endif %}>
+        <div class="chip-row" role="group" aria-label="요일 선택">
+          {% for d in days %}
+          <a
+            href="/admin?class_code={{ selected_class_code | urlencode }}&day={{ d }}&date={{ week_dates[d] }}&tab={{ selected_tab }}"
+            class="day-chip {% if d == selected_day %}is-active{% elif week_dates[d] == today_iso %}is-today{% endif %}"
+          >{{ d }}</a>
+          {% endfor %}
+        </div>
+
+        <form method="get" action="/admin">
+          <input type="hidden" name="class_code" value="{{ selected_class_code }}">
+          <input type="hidden" name="tab" id="admin-date-tab-input" value="{{ selected_tab }}">
+          <input
+            type="date"
+            name="date"
+            value="{{ selected_date }}"
+            class="apple-date"
+            aria-label="날짜 선택"
+            onchange="this.form.submit()"
+          >
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<div
+  class="container-wide"
+  id="admin-root"
+  data-att-date="{{ snapshot.att_date }}"
+  data-day="{{ snapshot.day }}"
+  data-class-code="{{ selected_class_code }}"
+  data-total-students="{{ snapshot.overall.total_students }}"
+  data-lunch-after="{{ lunch_after_period }}"
+>
+  <!-- 1. 반별 탭 -->
+  <section id="admin-panel-classes" class="admin-panel" {% if selected_tab != 'classes' %}hidden{% endif %}>
+    <div
+      id="homeroom-root"
+      data-att-date="{{ selected_date }}"
+      data-day="{{ selected_day }}"
+      data-class-code="{{ snapshot.class_day.class_info.class_code }}"
+      data-student-total="{{ snapshot.class_day.class_info.student_count }}"
+    >
+      <div class="admin-search-bar is-collapsible-controls">
+        <input
+          id="admin-class-student-search"
+          type="search"
+          class="apple-search-compact"
+          placeholder="학번·이름 검색"
+          aria-label="선택 반 학생 검색"
+          autocomplete="off"
+        >
+      </div>
+
+      <div class="card-sheet">
+        <div class="homeroom-scroll-box">
+          <table class="hr-table">
+            <thead>
+              <tr>
+                <th scope="col" class="sticky-col">학생</th>
+                <th scope="col" class="bulk-col">
+                  <button
+                    type="button"
+                    id="class-all-present-btn"
+                    class="btn-pill-primary"
+                    data-all-checked="{{ '1' if snapshot.class_day.all_checked else '0' }}"
+                  >전체 출석</button>
+                </th>
+                {% for p_no in period_numbers %}
+                {% set is_after_lunch = (lunch_after_period > 0 and p_no == lunch_after_period + 1) %}
+                <th
+                  scope="col"
+                  class="{% if selected_date == today_iso and current_period_info.period_no == p_no %}is-current-period{% endif %}{% if is_after_lunch %} is-after-lunch{% endif %}"
+                  {% if is_after_lunch %}title="중식 {{ lunch_schedule[0] }} ~ {{ lunch_schedule[1] }}"{% endif %}
+                >
+                  <div>{{ p_no }}교시</div>
+                  <div class="th-time">{{ period_schedule[p_no][0] }}~{{ period_schedule[p_no][1] }}</div>
+                </th>
+                {% endfor %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for st in snapshot.class_day.students %}
+              <tr data-student-row="1" data-student-search="{{ st.student_id }} {{ st.name }}">
+                <td class="sticky-col">
+                  <span class="st-code">{{ st.student_id }}</span>
+                  <span class="st-name">{{ st.name }}</span>
+                </td>
+                <td class="bulk-col"><div class="bulk-cell-stack">
+                  <button type="button" class="btn-pearl student-day-btn{% if st.all_checked %} is-selected{% endif %}" data-student-id="{{ st.student_id }}" data-all-checked="{{ '1' if st.all_checked else '0' }}">종일 출석</button>
+                  <div class="admin-reason-readonly" data-reason-readonly-for="{{ st.student_id }}" data-att-date="{{ selected_date }}"{% if not st.absence_reason %} hidden{% endif %}>{{ st.absence_reason }}</div>
+                </div></td>
+                {% for p_no in period_numbers %}
+                  {% set p_code = selected_day ~ p_no %}
+                  {% set cell = st.periods[p_code] %}
+                  {% set is_after_lunch = (lunch_after_period > 0 and p_no == lunch_after_period + 1) %}
+                  {% if cell %}
+<td class="period-cell{% if is_after_lunch %} is-after-lunch{% endif %}"><div class="period-subj">{{ cell.subject }}</div><label class="check-tap"><input type="checkbox" class="att-checkbox" data-att-checkbox="1" data-homeroom-cascade="1" data-period-no="{{ p_no }}" data-att-date="{{ selected_date }}" data-period-code="{{ p_code }}" data-student-id="{{ st.student_id }}"{% if cell.attendance.checked %} checked{% endif %} aria-label="{{ st.student_id }} {{ st.name }} {{ p_no }}교시 출석"></label></td>
+                  {% else %}
+<td class="period-cell{% if is_after_lunch %} is-after-lunch{% endif %}">-</td>
+                  {% endif %}
+                {% endfor %}
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 모바일 세로 전용 B안 -->
+      <div class="mobile-b-card-list" aria-label="모바일 관리자 출석 카드 목록">
+        {% for st in snapshot.class_day.students %}
+<div class="mobile-b-card" data-mobile-student-card="1" data-student-id="{{ st.student_id }}" data-student-search="{{ st.student_id }} {{ st.name }}">
+<div class="mobile-b-card-top"><div class="mobile-b-st-info"><span class="mobile-b-id">{{ st.student_id }}</span><strong class="mobile-b-name">{{ st.name }}</strong></div><div class="mobile-b-actions"><button type="button" class="btn-pearl mobile-day-btn{% if st.all_checked %} is-selected{% endif %}" data-mobile-day-btn="1" data-student-id="{{ st.student_id }}" data-all-checked="{{ '1' if st.all_checked else '0' }}">종일</button><span class="admin-reason-readonly mobile-reason-badge" data-reason-readonly-for="{{ st.student_id }}" data-att-date="{{ selected_date }}"{% if not st.absence_reason %} hidden{% endif %}>{{ st.absence_reason }}</span></div></div>
+<div class="mobile-b-period-strip" style="grid-template-columns: repeat({{ period_numbers | length }}, minmax(0, 1fr));" role="group" aria-label="{{ st.name }} 교시별 출석">
+          {% for p_no in period_numbers %}
+            {% set p_code = selected_day ~ p_no %}
+            {% set cell = st.periods[p_code] %}
+            {% if cell %}
+<button type="button" class="mobile-pchip{% if cell.attendance.checked %} is-checked{% endif %}" data-mobile-pchip="1" data-period-no="{{ p_no }}" data-att-date="{{ selected_date }}" data-period-code="{{ p_code }}" data-student-id="{{ st.student_id }}" aria-pressed="{{ 'true' if cell.attendance.checked else 'false' }}" title="{{ cell.subject }}"><span class="mp-no">{{ p_no }}교시</span><span class="mp-subj">{{ cell.subject }}</span></button>
+            {% else %}
+<span class="mobile-pchip is-empty" aria-hidden="true"><span class="mp-no">{{ p_no }}교시</span><span class="mp-subj">-</span></span>
+            {% endif %}
+          {% endfor %}
+</div></div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. 학생별 탭 (지연 로드 + 학년 필터) -->
+  <section
+    id="admin-panel-students"
+    class="admin-panel"
+    data-students-loaded="{{ '1' if students_loaded else '0' }}"
+    {% if selected_tab != 'students' %}hidden{% endif %}
+  >
+    <div class="admin-search-bar admin-students-toolbar">
+      <input
+        id="admin-student-search"
+        type="search"
+        class="apple-search-input"
+        placeholder="학번·이름·학급·담임·과목·교실 검색"
+        aria-label="전교생 검색"
+        autocomplete="off"
+      >
+      {% if grades | length > 1 %}
+      <div class="grade-filter-row" role="group" aria-label="학년 필터">
+        <button type="button" class="grade-chip is-active" data-grade-filter="all">전체</button>
+        {% for g in grades %}
+        <button type="button" class="grade-chip" data-grade-filter="{{ g }}">{{ g }}학년</button>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="card-sheet">
+      <div class="homeroom-scroll-box">
+        <table class="hr-table admin-students-table" id="admin-students-table">
+          <thead>
+            <tr>
+              <th scope="col" class="sticky-col">학생</th>
+              <th scope="col">담임</th>
+              {% for p_no in period_numbers %}
+              {% set is_after_lunch = (lunch_after_period > 0 and p_no == lunch_after_period + 1) %}
+              <th
+                scope="col"
+                class="{% if selected_date == today_iso and current_period_info.period_no == p_no %}is-current-period{% endif %}{% if is_after_lunch %} is-after-lunch{% endif %}"
+                {% if is_after_lunch %}title="중식 {{ lunch_schedule[0] }} ~ {{ lunch_schedule[1] }}"{% endif %}
+              >
+                <div>{{ p_no }}교시</div>
+                <div class="th-time">{{ period_schedule[p_no][0] }}~{{ period_schedule[p_no][1] }}</div>
+              </th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody id="admin-students-tbody">
+            {% for st in snapshot.students %}
+            <tr
+              class="admin-student-row"
+              data-admin-student-row="{{ st.student_id }}"
+              data-student-grade="{{ st.grade }}"
+              data-student-search="{{ st.search_text }}"
+            >
+              <td class="sticky-col">
+                <span class="st-code">{{ st.student_id }}</span>
+                <span class="st-name">{{ st.name }}</span>
+              </td>
+              <td>{{ st.homeroom_teacher }}</td>
+              {% for p in st.periods %}
+              {% set is_after_lunch = (lunch_after_period > 0 and p.period_no == lunch_after_period + 1) %}
+              <td class="period-cell {% if is_after_lunch %}is-after-lunch{% endif %}">
+                {% if p.has_lesson %}
+                <div class="period-subj">{{ p.subject }}</div>
+                <div class="period-room">{{ p.room_code }}</div>
+                <div style="margin-top: 4px;">
+                  <span
+                    class="admin-mini-dot {% if p.checked %}is-present{% endif %}"
+                    data-admin-slot="1"
+                    data-att-date="{{ snapshot.att_date }}"
+                    data-period-code="{{ p.period_code }}"
+                    data-student-id="{{ st.student_id }}"
+                  >{{ '출석' if p.checked else '-' }}</span>
+                </div>
+                {% else %}
+                -
+                {% endif %}
+              </td>
+              {% endfor %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="admin-students-mobile-list" class="mobile-b-card-list" aria-label="모바일 전교생 출석 현황 카드 목록">
+      {% for st in snapshot.students %}
+      <div
+        class="mobile-b-card"
+        data-mobile-admin-student-card="1"
+        data-student-grade="{{ st.grade }}"
+        data-student-search="{{ st.search_text }}"
+      >
+        <div class="mobile-b-card-top">
+          <div class="mobile-b-st-info">
+            <span class="mobile-b-id">{{ st.student_id }}</span>
+            <strong class="mobile-b-name">{{ st.name }}</strong>
+          </div>
+          <span class="mobile-b-homeroom-meta">{{ st.homeroom_teacher }}</span>
+        </div>
+        <div class="mobile-b-period-strip" style="grid-template-columns: repeat({{ period_numbers | length }}, minmax(0, 1fr));">
+          {% for p in st.periods %}
+            {% if p.has_lesson %}
+            <span
+              class="mobile-pchip {% if p.checked %}is-present{% endif %}"
+              data-admin-card-slot="1"
+              data-att-date="{{ snapshot.att_date }}"
+              data-period-code="{{ p.period_code }}"
+              data-student-id="{{ st.student_id }}"
+              title="{{ p.subject }} ({{ p.room_code }})"
+            >
+              <span class="mp-no">{{ p.period_no }}교시</span>
+              <span class="mp-subj">{{ p.subject }}</span>
+            </span>
+            {% else %}
+            <span class="mobile-pchip is-empty" aria-hidden="true">
+              <span class="mp-no">{{ p.period_no }}교시</span>
+              <span class="mp-subj">-</span>
+            </span>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <!-- 3. 시간표 수정 탭 (지연 로드) -->
+  <section
+    id="admin-panel-edit"
+    class="admin-panel"
+    data-edit-loaded="{{ '1' if initial_editor else '0' }}"
+    {% if selected_tab != 'edit' %}hidden{% endif %}
+  >
+    <div class="tt-edit-bar">
+      <input
+        id="admin-tt-student-search"
+        type="search"
+        class="apple-search-input"
+        placeholder="학번·이름·학급 검색 (예: 10101)"
+        aria-label="시간표 수정 대상 학생 검색"
+        autocomplete="off"
+      >
+      <div class="tt-student-strip" id="admin-tt-student-list" role="listbox" aria-label="학생 선택 목록">
+        {% for st in students_brief %}
+        <button
+          type="button"
+          role="option"
+          aria-selected="{{ 'true' if initial_editor and st.student_id == initial_editor.student.student_id else 'false' }}"
+          class="tt-student-btn {% if initial_editor and st.student_id == initial_editor.student.student_id %}is-active{% endif %}"
+          data-tt-student-btn="{{ st.student_id }}"
+          data-tt-student-search="{{ st.student_id }} {{ st.name }} {{ st.class_display_name }} {{ st.homeroom_teacher }}"
+        >{{ st.student_id }} {{ st.name }}</button>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="riro-sheet" aria-labelledby="tt-edit-heading">
+      <h2 id="tt-edit-heading" class="riro-title">
+        {% if initial_editor %}
+        {{ initial_editor.student.student_id }} {{ initial_editor.student.name }} ({{ initial_editor.student.class_display_name }}{% if initial_editor.student.homeroom_teacher %} · 담임 {{ initial_editor.student.homeroom_teacher }}{% endif %})
+        {% else %}
+        학생 시간표 불러오는 중...
+        {% endif %}
+      </h2>
+      <p id="tt-edit-status" class="tt-edit-status" role="status" aria-live="polite">
+        수정할 시간대의 과목 칸을 클릭하면 해당 교시의 과목·교실·담당 선생님 목록에서 즉시 변경할 수 있습니다.
+      </p>
+
+      <table class="riro-table" id="tt-edit-table">
+        <thead>
+          <tr>
+            <th scope="col" class="period-idx-col">교시</th>
+            {% for d in days %}
+            <th scope="col" class="{% if d == today_day_kr %}is-today{% endif %}">{{ d }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody id="tt-edit-tbody">
+          {% for p_no in period_numbers %}
+          {% set row = initial_editor.rows[p_no - 1] if initial_editor and (p_no - 1) < (initial_editor.rows | length) else none %}
+          <tr class="{% if current_period_info.period_no == p_no %}is-now-row{% endif %}">
+            <td class="period-idx-col {% if current_period_info.period_no == p_no %}is-now-period{% endif %}">
+              <span class="riro-pno">{{ p_no }}</span>
+              <span class="riro-ptime">{{ period_schedule[p_no][0] }}~{{ period_schedule[p_no][1] }}</span>
+            </td>
+            {% for d in days %}
+              {% set p_code = d ~ p_no %}
+              {% set cell = row.cells[d] if row else none %}
+              {% set has_opts = (initial_editor.options_by_period[p_code] | length) > 0 if initial_editor else false %}
+              <td
+                data-tt-td="{{ p_code }}"
+                class="{% if d == today_day_kr and current_period_info.period_no == p_no %}is-now-cell{% elif d == today_day_kr and cell %}is-today{% elif d == today_day_kr %}is-today-col{% endif %}"
+              >
+                {% if has_opts %}
+                <button
+                  type="button"
+                  class="riro-box-link tt-edit-cell-btn"
+                  data-tt-cell-btn="1"
+                  data-period-code="{{ p_code }}"
+                  title="{{ (cell.subject ~ ' (' ~ cell.room_code ~ ' · ' ~ cell.teacher_name ~ ')') if cell else (p_code ~ ' 과목 배정') }}"
+                >
+                  <span class="riro-subj">{{ cell.subject if cell else '미배정' }}</span>
+                  <span class="riro-teacher">{{ cell.teacher_name if cell else '-' }}</span>
+                  <span class="riro-room">{{ cell.room_code if cell else '선택' }}</span>
+                </button>
+                {% elif cell %}
+                <div class="riro-box-static">
+                  <span class="riro-subj">{{ cell.subject }}</span>
+                  <span class="riro-teacher">{{ cell.teacher_name }}</span>
+                  <span class="riro-room">{{ cell.room_code }}</span>
+                </div>
+                {% endif %}
+              </td>
+            {% endfor %}
+          </tr>
+
+          {% if lunch_after_period > 0 and p_no == lunch_after_period %}
+          <tr class="riro-lunch-row {% if current_period_info.state == 'lunch' %}is-now-lunch{% endif %}">
+            <td class="period-idx-col">중식</td>
+            <td colspan="5" class="riro-lunch-cell">{{ lunch_schedule[0] }} ~ {{ lunch_schedule[1] }}</td>
+          </tr>
+          {% endif %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 4. 데이터·설정 탭 (시간표 업로드 / 학교 시정표 / 선택형 PIN) -->
+  <section id="admin-panel-settings" class="admin-panel" {% if selected_tab != 'settings' %}hidden{% endif %}>
+    <div class="setup-grid">
+      <div class="setup-card">
+        <h2 class="setup-card-title">시간표 파일 업로드 (재동기화)</h2>
+        <p class="setup-desc">
+          현재 등록 현황:
+          <strong>{{ db_summary.class_count }}개 학급 · 학생 {{ db_summary.student_count }}명 · 교사 {{ db_summary.active_teacher_count }}명 · 수업 {{ db_summary.lesson_count }}개</strong>
+          (최근 동기화: {{ db_summary.last_synced_at }})
+        </p>
+        <p class="setup-desc">
+          새 시간표를 업로드해도 기존 <strong>출석 기록, 사유, 관리자 개별 시간표 수정 내역</strong>은 그대로 보존됩니다.
+        </p>
+
+        <div class="template-bar">
+          <a href="/api/template/standard.xlsx" class="btn-pearl">표준 엑셀 양식(.xlsx) 다운로드</a>
+          <button type="button" id="admin-btn-load-sample" class="btn-pearl">가상 샘플 데이터(1~3학년)로 교체</button>
+        </div>
+
+        <label id="admin-upload-dropzone" class="dropzone" for="admin-file-input">
+          <input id="admin-file-input" type="file" multiple accept=".xls,.xlsx" class="sr-only">
+          <span class="dropzone-title">리로스쿨 .xls 파일 묶음 또는 표준 .xlsx 파일을 끌어다 놓거나 클릭하세요</span>
+          <span id="admin-upload-file-list" class="dropzone-sub">선택된 파일 없음</span>
+        </label>
+
+        <div class="form-actions">
+          <button type="button" id="admin-btn-upload" class="btn-pill-primary" disabled>시간표 업로드 및 반영</button>
+          <span id="admin-upload-msg" class="inline-status-msg" role="status" aria-live="polite"></span>
+        </div>
+      </div>
+
+      <div class="setup-card">
+        <h2 class="setup-card-title">학교 정보 · 시정표 · 선택형 PIN</h2>
+        <form id="admin-settings-form" class="settings-form">
+          <div class="form-row-grid">
+            <label class="form-field">
+              <span class="form-label">학교 이름</span>
+              <input type="text" id="adm-school-name" class="apple-search-compact" maxlength="40" value="{{ config_public.school_name }}" required>
+            </label>
+
+            <label class="form-field">
+              <span class="form-label">점심시간 위치</span>
+              <select id="adm-lunch-after" class="apple-select">
+                <option value="0" {% if config_public.lunch_after_period == 0 %}selected{% endif %}>표시 안 함</option>
+                {% for p_no in range(1, 9) %}
+                <option value="{{ p_no }}" {% if config_public.lunch_after_period == p_no %}selected{% endif %}>{{ p_no }}교시 뒤</option>
+                {% endfor %}
+              </select>
+            </label>
+
+            <label class="form-field">
+              <span class="form-label">점심시간</span>
+              <div class="time-pair">
+                <input type="time" id="adm-lunch-start" class="apple-time" value="{{ config_public.lunch_schedule[0] }}">
+                <span>~</span>
+                <input type="time" id="adm-lunch-end" class="apple-time" value="{{ config_public.lunch_schedule[1] }}">
+              </div>
+            </label>
+          </div>
+
+          <div class="schedule-editor-wrap">
+            <div class="schedule-editor-head">
+              <span class="form-label">교시별 일과 시간표</span>
+              <div class="schedule-btn-group">
+                <button type="button" id="adm-add-period" class="btn-pearl">+ 교시 추가</button>
+                <button type="button" id="adm-del-period" class="btn-pearl">- 마지막 삭제</button>
+              </div>
+            </div>
+            <div id="adm-schedule-rows" class="schedule-editor-grid"></div>
+          </div>
+
+          <div class="form-row-grid pin-grid">
+            <label class="form-field">
+              <span class="form-label">
+                교사 접속 PIN
+                {% if config_public.access_pin_locked_by_env %}
+                <span class="pin-status-badge is-env">환경변수 잠김</span>
+                {% elif config_public.access_pin_enabled %}
+                <span class="pin-status-badge is-on">사용 중</span>
+                {% else %}
+                <span class="pin-status-badge">미사용</span>
+                {% endif %}
+              </span>
+              <input
+                type="password"
+                id="adm-access-pin"
+                class="apple-search-compact"
+                placeholder="{% if config_public.access_pin_locked_by_env %}ACCESS_PIN 환경변수로 설정됨{% else %}새 PIN 입력 (변경 안 하면 비워둠){% endif %}"
+                maxlength="32"
+                {% if config_public.access_pin_locked_by_env %}disabled{% endif %}
+                autocomplete="new-password"
+              >
+              {% if config_public.access_pin_enabled and not config_public.access_pin_locked_by_env %}
+              <label class="pin-clear-label"><input type="checkbox" id="adm-clear-access-pin"> 교사 PIN 해제</label>
+              {% endif %}
+            </label>
+
+            <label class="form-field">
+              <span class="form-label">
+                관리자 PIN
+                {% if config_public.admin_pin_locked_by_env %}
+                <span class="pin-status-badge is-env">환경변수 잠김</span>
+                {% elif config_public.admin_pin_enabled %}
+                <span class="pin-status-badge is-on">사용 중</span>
+                {% else %}
+                <span class="pin-status-badge">미사용</span>
+                {% endif %}
+              </span>
+              <input
+                type="password"
+                id="adm-admin-pin"
+                class="apple-search-compact"
+                placeholder="{% if config_public.admin_pin_locked_by_env %}ADMIN_PIN 환경변수로 설정됨{% else %}새 PIN 입력 (변경 안 하면 비워둠){% endif %}"
+                maxlength="32"
+                {% if config_public.admin_pin_locked_by_env %}disabled{% endif %}
+                autocomplete="new-password"
+              >
+              {% if config_public.admin_pin_enabled and not config_public.admin_pin_locked_by_env %}
+              <label class="pin-clear-label"><input type="checkbox" id="adm-clear-admin-pin"> 관리자 PIN 해제</label>
+              {% endif %}
+            </label>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" id="adm-btn-save-settings" class="btn-pill-primary">학교 설정 저장</button>
+            <span id="adm-settings-msg" class="inline-status-msg" role="status" aria-live="polite"></span>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- 과목 변경 선택 모달 -->
+<div id="tt-picker-backdrop" class="tt-picker-backdrop" hidden>
+  <div class="tt-picker-modal" role="dialog" aria-modal="true" aria-labelledby="tt-picker-title">
+    <div class="tt-picker-head">
+      <div>
+        <h3 id="tt-picker-title" class="tt-picker-title">과목 선택</h3>
+        <p id="tt-picker-sub" class="tt-picker-sub"></p>
+      </div>
+      <button type="button" id="tt-picker-close" class="btn-pearl" aria-label="닫기">닫기</button>
+    </div>
+
+    <div class="tt-picker-search-wrap">
+      <input
+        id="tt-picker-search"
+        type="search"
+        class="apple-search-compact"
+        placeholder="과목명·교실·선생님 검색"
+        aria-label="변경할 과목 검색"
+        autocomplete="off"
+      >
+    </div>
+
+    <div id="tt-picker-list" class="tt-picker-list" role="listbox" aria-label="해당 교시 개설 과목 목록"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if initial_editor %}
+<script id="initial-tt-editor-json" type="application/json">{{ initial_editor | tojson }}</script>
+{% endif %}
+<script id="admin-config-json" type="application/json">{{ config_public | tojson }}</script>
+<script>
+  (function () {
+    const adminRoot = document.getElementById("admin-root");
+    const tabBtns = Array.from(document.querySelectorAll("[data-admin-tab]"));
+    const panels = {
+      classes: document.getElementById("admin-panel-classes"),
+      students: document.getElementById("admin-panel-students"),
+      edit: document.getElementById("admin-panel-edit"),
+      settings: document.getElementById("admin-panel-settings")
+    };
+    const classForm = document.getElementById("admin-class-select-form");
+    const mobileAllBtn = document.getElementById("admin-mobile-all-btn");
+    const classCountBadge = document.getElementById("hr-present-students");
+    const overallCountBadge = document.getElementById("admin-overall-day-count");
+    const filterToggleBtn = document.querySelector('[data-mobile-filter-toggle="1"]');
+    const dayDateControls = document.getElementById("admin-day-date-controls");
+    const tabHiddenInput = document.getElementById("admin-date-tab-input");
+    const lunchAfterPeriod = Number(adminRoot ? (adminRoot.getAttribute("data-lunch-after") || "4") : "4");
+
+    function escapeHtml(str) {
+      return String(str == null ? "" : str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    // 학생별 탭 검색 + 학년 필터
+    const stInput = document.getElementById("admin-student-search");
+    const gradeBtns = Array.from(document.querySelectorAll("[data-grade-filter]"));
+    let activeGradeFilter = "all";
+    let stItemsCache = Array.from(
+      document.querySelectorAll("#admin-panel-students tr.admin-student-row, #admin-panel-students [data-mobile-admin-student-card]")
+    );
+
+    function applyStudentPanelFilter() {
+      const q = stInput ? stInput.value.trim().toLowerCase() : "";
+      stItemsCache.forEach(function (el) {
+        const meta = (el.getAttribute("data-student-search") || "").toLowerCase();
+        const grade = el.getAttribute("data-student-grade") || "";
+        const gradeMatch = (activeGradeFilter === "all") || (grade === activeGradeFilter);
+        const qMatch = !q || meta.includes(q);
+        el.style.display = (gradeMatch && qMatch) ? "" : "none";
+      });
+    }
+
+    gradeBtns.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        activeGradeFilter = btn.getAttribute("data-grade-filter") || "all";
+        gradeBtns.forEach(function (b) { b.classList.toggle("is-active", b === btn); });
+        applyStudentPanelFilter();
+      });
+    });
+    if (stInput) stInput.addEventListener("input", applyStudentPanelFilter);
+
+    // 학생별 탭 지연 로딩
+    async function ensureStudentsTabLoaded() {
+      if (!panels.students || panels.students.getAttribute("data-students-loaded") === "1") return;
+      if (panels.students.getAttribute("data-students-loading") === "1") return;
+      panels.students.setAttribute("data-students-loading", "1");
+
+      const tbody = document.getElementById("admin-students-tbody");
+      const mobileList = document.getElementById("admin-students-mobile-list");
+      const colCount = document.querySelectorAll("#admin-students-table thead th").length || 9;
+      if (tbody) {
+        tbody.innerHTML = '<tr><td colspan="' + colCount + '" class="admin-empty-msg">학생별 현황을 불러오는 중입니다...</td></tr>';
+      }
+
+      try {
+        const attDate = adminRoot ? (adminRoot.getAttribute("data-att-date") || "") : "";
+        const day = adminRoot ? (adminRoot.getAttribute("data-day") || "월") : "월";
+        const classCode = adminRoot ? (adminRoot.getAttribute("data-class-code") || "") : "";
+        const qs = new URLSearchParams({ class_code: classCode, day: day, date: attDate });
+        const res = await fetch("/api/admin/snapshot?" + qs.toString());
+        if (!res.ok) throw new Error("Failed to load snapshot");
+        const snap = await res.json();
+
+        if (overallCountBadge && snap.overall) {
+          overallCountBadge.textContent =
+            "전체 출석 " + snap.overall.day_attended_count + " / " + snap.overall.total_students + "명";
+        }
+
+        const rowParts = [];
+        const cardParts = [];
+        const safeDate = escapeHtml(snap.att_date);
+        const snapLunchAfter = Number(snap.lunch_after_period != null ? snap.lunch_after_period : lunchAfterPeriod);
+
+        (snap.students || []).forEach(function (st) {
+          const sid = escapeHtml(st.student_id);
+          const name = escapeHtml(st.name);
+          const hr = escapeHtml(st.homeroom_teacher);
+          const gradeAttr = escapeHtml(st.grade);
+          const searchAttr = escapeHtml(st.search_text);
+          const pLen = (st.periods || []).length || 7;
+
+          let rowCells = "";
+          let cardChips = "";
+          (st.periods || []).forEach(function (p) {
+            const afterLunch = (snapLunchAfter > 0 && p.period_no === snapLunchAfter + 1) ? " is-after-lunch" : "";
+            if (p.has_lesson) {
+              const subj = escapeHtml(p.subject);
+              const room = escapeHtml(p.room_code);
+              const pCode = escapeHtml(p.period_code);
+              const presCls = p.checked ? " is-present" : "";
+              const presTxt = p.checked ? "출석" : "-";
+              rowCells +=
+                '<td class="period-cell' + afterLunch + '">' +
+                  '<div class="period-subj">' + subj + '</div>' +
+                  '<div class="period-room">' + room + '</div>' +
+                  '<div style="margin-top: 4px;">' +
+                    '<span class="admin-mini-dot' + presCls + '" data-admin-slot="1" data-att-date="' + safeDate +
+                    '" data-period-code="' + pCode + '" data-student-id="' + sid + '">' + presTxt + '</span>' +
+                  '</div>' +
+                '</td>';
+              cardChips +=
+                '<span class="mobile-pchip' + presCls + '" data-admin-card-slot="1" data-att-date="' + safeDate +
+                '" data-period-code="' + pCode + '" data-student-id="' + sid + '" title="' + subj + ' (' + room + ')">' +
+                  '<span class="mp-no">' + p.period_no + '교시</span>' +
+                  '<span class="mp-subj">' + subj + '</span>' +
+                '</span>';
+            } else {
+              rowCells += '<td class="period-cell' + afterLunch + '">-</td>';
+              cardChips +=
+                '<span class="mobile-pchip is-empty" aria-hidden="true">' +
+                  '<span class="mp-no">' + p.period_no + '교시</span>' +
+                  '<span class="mp-subj">-</span>' +
+                '</span>';
+            }
+          });
+
+          rowParts.push(
+            '<tr class="admin-student-row" data-admin-student-row="' + sid + '" data-student-grade="' + gradeAttr + '" data-student-search="' + searchAttr + '">' +
+              '<td class="sticky-col"><span class="st-code">' + sid + '</span><span class="st-name">' + name + '</span></td>' +
+              '<td>' + hr + '</td>' +
+              rowCells +
+            '</tr>'
+          );
+          cardParts.push(
+            '<div class="mobile-b-card" data-mobile-admin-student-card="1" data-student-grade="' + gradeAttr + '" data-student-search="' + searchAttr + '">' +
+              '<div class="mobile-b-card-top">' +
+                '<div class="mobile-b-st-info"><span class="mobile-b-id">' + sid + '</span><strong class="mobile-b-name">' + name + '</strong></div>' +
+                '<span class="mobile-b-homeroom-meta">' + hr + '</span>' +
+              '</div>' +
+              '<div class="mobile-b-period-strip" style="grid-template-columns: repeat(' + pLen + ', minmax(0, 1fr));">' + cardChips + '</div>' +
+            '</div>'
+          );
+        });
+
+        if (tbody) tbody.innerHTML = rowParts.join("");
+        if (mobileList) mobileList.innerHTML = cardParts.join("");
+
+        panels.students.setAttribute("data-students-loaded", "1");
+        stItemsCache = Array.from(
+          panels.students.querySelectorAll("tr.admin-student-row, [data-mobile-admin-student-card]")
+        );
+        applyStudentPanelFilter();
+      } catch (_err) {
+        if (tbody) {
+          tbody.innerHTML = '<tr><td colspan="' + colCount + '" class="admin-empty-msg">불러오기에 실패했습니다. 다시 시도해 주세요.</td></tr>';
+        }
+      } finally {
+        panels.students.removeAttribute("data-students-loading");
+      }
+    }
+
+    tabBtns.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const target = btn.getAttribute("data-admin-tab") || "classes";
+        tabBtns.forEach(function (b) {
+          const active = b === btn;
+          b.classList.toggle("is-active", active);
+          b.setAttribute("aria-selected", active ? "true" : "false");
+        });
+        Object.keys(panels).forEach(function (key) {
+          if (panels[key]) panels[key].hidden = (key !== target);
+        });
+        if (classForm) classForm.hidden = (target !== "classes");
+        if (mobileAllBtn) mobileAllBtn.hidden = (target !== "classes");
+        if (classCountBadge) classCountBadge.hidden = (target !== "classes");
+        if (overallCountBadge) overallCountBadge.hidden = (target !== "students");
+        if (filterToggleBtn) filterToggleBtn.hidden = (target === "edit" || target === "settings");
+        if (dayDateControls) dayDateControls.hidden = (target === "edit" || target === "settings");
+        if (tabHiddenInput) tabHiddenInput.value = target;
+
+        document.querySelectorAll("#admin-day-date-controls .day-chip").forEach(function (link) {
+          try {
+            const u = new URL(link.getAttribute("href"), window.location.origin);
+            u.searchParams.set("tab", target);
+            link.setAttribute("href", u.pathname + u.search);
+          } catch (_e) {}
+        });
+
+        if (target === "students") ensureStudentsTabLoaded();
+        if (target === "edit") ensureEditTabLoaded();
+      });
+    });
+
+    // 반별 탭 학생 검색
+    const classStInput = document.getElementById("admin-class-student-search");
+    if (classStInput) {
+      const classItems = Array.from(
+        document.querySelectorAll("#admin-panel-classes tr[data-student-row], #admin-panel-classes [data-mobile-student-card]")
+      );
+      classStInput.addEventListener("input", function () {
+        const q = classStInput.value.trim().toLowerCase();
+        classItems.forEach(function (el) {
+          const meta = (el.getAttribute("data-student-search") || "").toLowerCase();
+          el.style.display = (!q || meta.includes(q)) ? "" : "none";
+        });
+      });
+    }
+
+    // 시간표 수정 탭 (지연 로딩 + 클릭 즉시 DB 저장)
+    const initialJsonEl = document.getElementById("initial-tt-editor-json");
+    let editorData = null;
+    try {
+      editorData = initialJsonEl ? JSON.parse(initialJsonEl.textContent || "null") : null;
+    } catch (_e) {
+      editorData = null;
+    }
+
+    const ttStudentSearch = document.getElementById("admin-tt-student-search");
+    const ttStudentList = document.getElementById("admin-tt-student-list");
+    const ttHeading = document.getElementById("tt-edit-heading");
+    const ttStatus = document.getElementById("tt-edit-status");
+    const ttTbody = document.getElementById("tt-edit-tbody");
+
+    const pickerBackdrop = document.getElementById("tt-picker-backdrop");
+    const pickerTitle = document.getElementById("tt-picker-title");
+    const pickerSub = document.getElementById("tt-picker-sub");
+    const pickerSearch = document.getElementById("tt-picker-search");
+    const pickerList = document.getElementById("tt-picker-list");
+    const pickerClose = document.getElementById("tt-picker-close");
+
+    let activePeriodCode = "";
+
+    function setEditStatus(msg, isError) {
+      if (!ttStatus) return;
+      ttStatus.textContent = msg;
+      ttStatus.classList.toggle("is-error", Boolean(isError));
+    }
+
+    function renderEditorGrid() {
+      if (!editorData || !ttTbody) return;
+      const st = editorData.student;
+      if (ttHeading) {
+        const hrPart = st.homeroom_teacher ? (" · 담임 " + st.homeroom_teacher) : "";
+        ttHeading.textContent = st.student_id + " " + st.name + " (" + st.class_display_name + hrPart + ")";
+      }
+
+      if (ttStudentList) {
+        ttStudentList.querySelectorAll("[data-tt-student-btn]").forEach(function (b) {
+          const active = b.getAttribute("data-tt-student-btn") === st.student_id;
+          b.classList.toggle("is-active", active);
+          b.setAttribute("aria-selected", active ? "true" : "false");
+        });
+      }
+
+      const days = editorData.days || ["월", "화", "수", "목", "금"];
+      const rows = editorData.rows || [];
+      const optsByPeriod = editorData.options_by_period || {};
+
+      rows.forEach(function (row) {
+        days.forEach(function (d) {
+          const pCode = d + String(row.period_no);
+          const td = ttTbody.querySelector('td[data-tt-td="' + pCode + '"]');
+          if (!td) return;
+          const cell = row.cells ? row.cells[d] : null;
+          const opts = optsByPeriod[pCode] || [];
+          td.innerHTML = "";
+
+          if (opts.length > 0) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "riro-box-link tt-edit-cell-btn";
+            btn.setAttribute("data-tt-cell-btn", "1");
+            btn.setAttribute("data-period-code", pCode);
+            btn.title = cell
+              ? (cell.subject + " (" + cell.room_code + " · " + cell.teacher_name + ")")
+              : (pCode + " 과목 배정");
+
+            const s1 = document.createElement("span");
+            s1.className = "riro-subj";
+            s1.textContent = cell ? cell.subject : "미배정";
+            const s2 = document.createElement("span");
+            s2.className = "riro-teacher";
+            s2.textContent = cell ? (cell.teacher_name || "-") : "-";
+            const s3 = document.createElement("span");
+            s3.className = "riro-room";
+            s3.textContent = cell ? cell.room_code : "선택";
+
+            btn.appendChild(s1);
+            btn.appendChild(s2);
+            btn.appendChild(s3);
+            td.appendChild(btn);
+          } else if (cell) {
+            const box = document.createElement("div");
+            box.className = "riro-box-static";
+            box.innerHTML =
+              '<span class="riro-subj">' + escapeHtml(cell.subject) + '</span>' +
+              '<span class="riro-teacher">' + escapeHtml(cell.teacher_name || "-") + '</span>' +
+              '<span class="riro-room">' + escapeHtml(cell.room_code) + '</span>';
+            td.appendChild(box);
+          }
+        });
+      });
+    }
+
+    async function loadStudentEditor(studentId) {
+      if (!studentId) return;
+      setEditStatus(studentId + " 시간표를 불러오는 중...", false);
+      try {
+        const res = await fetch("/api/admin/students/" + encodeURIComponent(studentId) + "/timetable-editor");
+        if (!res.ok) throw new Error("Load failed");
+        editorData = await res.json();
+        renderEditorGrid();
+        setEditStatus(
+          editorData.student.student_id + " " + editorData.student.name +
+          " 시간표입니다. 수정할 시간대의 과목 칸을 클릭하세요.",
+          false
+        );
+      } catch (_err) {
+        setEditStatus("학생 시간표를 불러오지 못했습니다.", true);
+      }
+    }
+
+    async function ensureEditTabLoaded() {
+      if (!panels.edit || panels.edit.getAttribute("data-edit-loaded") === "1") return;
+      if (panels.edit.getAttribute("data-edit-loading") === "1") return;
+      panels.edit.setAttribute("data-edit-loading", "1");
+      setEditStatus("학생 목록을 불러오는 중...", false);
+
+      try {
+        const res = await fetch("/api/admin/students");
+        if (!res.ok) throw new Error("Students list failed");
+        const data = await res.json();
+        const students = data.students || [];
+        if (ttStudentList) {
+          ttStudentList.innerHTML = students.map(function (st) {
+            const sid = escapeHtml(st.student_id);
+            const name = escapeHtml(st.name);
+            const search = escapeHtml(st.student_id + " " + st.name + " " + st.class_display_name + " " + st.homeroom_teacher);
+            return '<button type="button" role="option" aria-selected="false" class="tt-student-btn" data-tt-student-btn="' +
+              sid + '" data-tt-student-search="' + search + '">' + sid + " " + name + "</button>";
+          }).join("");
+        }
+        panels.edit.setAttribute("data-edit-loaded", "1");
+        if (students.length > 0) {
+          await loadStudentEditor(students[0].student_id);
+        }
+      } catch (_err) {
+        setEditStatus("학생 목록을 불러오지 못했습니다.", true);
+      } finally {
+        panels.edit.removeAttribute("data-edit-loading");
+      }
+    }
+
+    if (ttStudentList) {
+      ttStudentList.addEventListener("click", function (event) {
+        const btn = event.target.closest("[data-tt-student-btn]");
+        if (!btn) return;
+        loadStudentEditor(btn.getAttribute("data-tt-student-btn"));
+      });
+    }
+
+    if (ttStudentSearch && ttStudentList) {
+      ttStudentSearch.addEventListener("input", function () {
+        const q = ttStudentSearch.value.trim().toLowerCase();
+        ttStudentList.querySelectorAll("[data-tt-student-btn]").forEach(function (btn) {
+          const meta = (btn.getAttribute("data-tt-student-search") || "").toLowerCase();
+          btn.style.display = (!q || meta.includes(q)) ? "" : "none";
+        });
+      });
+    }
+
+    function closePicker() {
+      if (pickerBackdrop) pickerBackdrop.hidden = true;
+      activePeriodCode = "";
+    }
+
+    function openPickerForPeriod(periodCode) {
+      if (!editorData || !pickerBackdrop || !pickerList) return;
+      const options = (editorData.options_by_period || {})[periodCode] || [];
+      if (options.length === 0) return;
+
+      activePeriodCode = periodCode;
+      const dayChar = periodCode.charAt(0);
+      const pNo = Number(periodCode.slice(1));
+      const rowObj = (editorData.rows || []).find(function (r) { return r.period_no === pNo; });
+      const currentCell = (rowObj && rowObj.cells) ? rowObj.cells[dayChar] : null;
+      const currentLid = currentCell ? currentCell.lesson_id : null;
+
+      if (pickerTitle) {
+        pickerTitle.textContent =
+          editorData.student.student_id + " " + editorData.student.name + " · " + dayChar + "요일 " + pNo + "교시 변경";
+      }
+      if (pickerSub) {
+        pickerSub.textContent = currentCell
+          ? ("현재: " + currentCell.subject + " · " + currentCell.room_code + " · " + (currentCell.teacher_name || "-"))
+          : "현재: 미배정";
+      }
+
+      pickerList.innerHTML = "";
+      options.forEach(function (opt) {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "tt-picker-option" + (opt.lesson_id === currentLid ? " is-current" : "");
+        item.setAttribute("role", "option");
+        item.setAttribute("aria-selected", opt.lesson_id === currentLid ? "true" : "false");
+        item.setAttribute("data-lesson-id", String(opt.lesson_id));
+        item.setAttribute(
+          "data-option-search",
+          (opt.subject + " " + opt.room_code + " " + (opt.teacher_name || "")).toLowerCase()
+        );
+        item.innerHTML =
+          '<span class="tt-opt-subj">' + escapeHtml(opt.subject) + '</span>' +
+          '<span class="tt-opt-room">' + escapeHtml(opt.room_code) + '</span>' +
+          '<span class="tt-opt-teacher">' + escapeHtml(opt.teacher_name || "미배정") + '</span>';
+
+        item.addEventListener("click", function () {
+          saveSelectedOption(periodCode, opt);
+        });
+        pickerList.appendChild(item);
+      });
+
+      if (pickerSearch) pickerSearch.value = "";
+      pickerBackdrop.hidden = false;
+      if (pickerSearch) pickerSearch.focus();
+    }
+
+    async function saveSelectedOption(periodCode, opt) {
+      if (!editorData) return;
+      const sid = editorData.student.student_id;
+      const dayChar = periodCode.charAt(0);
+      const pNo = Number(periodCode.slice(1));
+      const rowObj = (editorData.rows || []).find(function (r) { return r.period_no === pNo; });
+      const prevCell = (rowObj && rowObj.cells) ? rowObj.cells[dayChar] : null;
+      const prevDesc = prevCell ? (prevCell.subject + " (" + prevCell.room_code + ")") : "미배정";
+
+      if (pickerList) {
+        pickerList.querySelectorAll("button").forEach(function (b) { b.disabled = true; });
+      }
+
+      try {
+        const res = await fetch("/api/admin/students/" + encodeURIComponent(sid) + "/enrollment", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            period_code: periodCode,
+            lesson_id: opt.lesson_id
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "저장 실패");
+
+        if (rowObj && rowObj.cells) {
+          rowObj.cells[dayChar] = {
+            lesson_id: data.lesson.lesson_id,
+            period_code: periodCode,
+            subject: data.lesson.subject,
+            room_code: data.lesson.room_code,
+            teacher_name: data.lesson.teacher_name,
+            category: data.lesson.category,
+            is_moving: data.lesson.room_code !== editorData.student.homeroom_code
+          };
+        }
+        renderEditorGrid();
+        closePicker();
+        setEditStatus(
+          "즉시 반영 완료: " + sid + " " + periodCode + " " + prevDesc + " → " +
+          data.lesson.subject + " (" + data.lesson.room_code + " · " + (data.lesson.teacher_name || "-") + ")",
+          false
+        );
+
+        const updatedTd = ttTbody ? ttTbody.querySelector('td[data-tt-td="' + periodCode + '"]') : null;
+        if (updatedTd) {
+          updatedTd.classList.remove("is-live-updated");
+          void updatedTd.offsetWidth;
+          updatedTd.classList.add("is-live-updated");
+        }
+      } catch (err) {
+        setEditStatus("변경 저장 실패: " + (err.message || "오류가 발생했습니다."), true);
+        if (pickerList) {
+          pickerList.querySelectorAll("button").forEach(function (b) { b.disabled = false; });
+        }
+      }
+    }
+
+    if (ttTbody) {
+      ttTbody.addEventListener("click", function (event) {
+        const cellBtn = event.target.closest('[data-tt-cell-btn="1"]');
+        if (!cellBtn) return;
+        const pCode = cellBtn.getAttribute("data-period-code") || "";
+        if (pCode) openPickerForPeriod(pCode);
+      });
+    }
+
+    if (pickerSearch && pickerList) {
+      pickerSearch.addEventListener("input", function () {
+        const q = pickerSearch.value.trim().toLowerCase();
+        pickerList.querySelectorAll(".tt-picker-option").forEach(function (btn) {
+          const meta = btn.getAttribute("data-option-search") || "";
+          btn.style.display = (!q || meta.includes(q)) ? "" : "none";
+        });
+      });
+    }
+
+    if (pickerClose) pickerClose.addEventListener("click", closePicker);
+    if (pickerBackdrop) {
+      pickerBackdrop.addEventListener("click", function (e) {
+        if (e.target === pickerBackdrop) closePicker();
+      });
+    }
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && pickerBackdrop && !pickerBackdrop.hidden) closePicker();
+    });
+
+    // 4. 데이터·설정 탭 (업로드 + 시정표 + 선택형 PIN)
+    const adminCfg = JSON.parse(document.getElementById("admin-config-json").textContent || "{}");
+    const admScheduleBox = document.getElementById("adm-schedule-rows");
+    let admPeriods = Object.keys(adminCfg.period_schedule || {})
+      .map(Number)
+      .sort(function (a, b) { return a - b; })
+      .map(function (pNo) {
+        const pair = adminCfg.period_schedule[String(pNo)] || ["08:30", "09:20"];
+        return { pNo: pNo, start: pair[0], end: pair[1] };
+      });
+
+    function renderAdmPeriods() {
+      if (!admScheduleBox) return;
+      admScheduleBox.innerHTML = "";
+      admPeriods.forEach(function (item, idx) {
+        const div = document.createElement("div");
+        div.className = "schedule-row";
+        div.innerHTML =
+          '<span class="schedule-pno">' + item.pNo + '교시</span>' +
+          '<input type="time" class="apple-time" data-adm-p-start="' + idx + '" value="' + item.start + '" aria-label="' + item.pNo + '교시 시작">' +
+          '<span>~</span>' +
+          '<input type="time" class="apple-time" data-adm-p-end="' + idx + '" value="' + item.end + '" aria-label="' + item.pNo + '교시 종료">';
+        admScheduleBox.appendChild(div);
+      });
+    }
+
+    function syncAdmPeriods() {
+      admPeriods.forEach(function (item, idx) {
+        const s = admScheduleBox.querySelector('[data-adm-p-start="' + idx + '"]');
+        const e = admScheduleBox.querySelector('[data-adm-p-end="' + idx + '"]');
+        if (s && s.value) item.start = s.value;
+        if (e && e.value) item.end = e.value;
+      });
+    }
+
+    const admAddBtn = document.getElementById("adm-add-period");
+    const admDelBtn = document.getElementById("adm-del-period");
+    if (admAddBtn) {
+      admAddBtn.addEventListener("click", function () {
+        syncAdmPeriods();
+        if (admPeriods.length >= 12) return;
+        admPeriods.push({ pNo: admPeriods.length + 1, start: "16:20", end: "17:10" });
+        renderAdmPeriods();
+      });
+    }
+    if (admDelBtn) {
+      admDelBtn.addEventListener("click", function () {
+        syncAdmPeriods();
+        if (admPeriods.length <= 1) return;
+        admPeriods.pop();
+        renderAdmPeriods();
+      });
+    }
+    renderAdmPeriods();
+
+    const admSettingsForm = document.getElementById("admin-settings-form");
+    const admSettingsMsg = document.getElementById("adm-settings-msg");
+    if (admSettingsForm) {
+      admSettingsForm.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        syncAdmPeriods();
+        admSettingsMsg.textContent = "저장 중...";
+        admSettingsMsg.classList.remove("is-error");
+
+        const scheduleMap = {};
+        admPeriods.forEach(function (item) {
+          scheduleMap[String(item.pNo)] = [item.start, item.end];
+        });
+        const payload = {
+          school_name: document.getElementById("adm-school-name").value.trim(),
+          lunch_after_period: Number(document.getElementById("adm-lunch-after").value),
+          lunch_schedule: [
+            document.getElementById("adm-lunch-start").value,
+            document.getElementById("adm-lunch-end").value
+          ],
+          period_schedule: scheduleMap
+        };
+
+        const clearAcc = document.getElementById("adm-clear-access-pin");
+        const clearAdm = document.getElementById("adm-clear-admin-pin");
+        const accInp = document.getElementById("adm-access-pin");
+        const admInp = document.getElementById("adm-admin-pin");
+
+        if (clearAcc && clearAcc.checked) {
+          payload.access_pin = "";
+        } else if (accInp && !accInp.disabled && accInp.value.trim() !== "") {
+          payload.access_pin = accInp.value.trim();
+        }
+
+        if (clearAdm && clearAdm.checked) {
+          payload.admin_pin = "";
+        } else if (admInp && !admInp.disabled && admInp.value.trim() !== "") {
+          payload.admin_pin = admInp.value.trim();
+        }
+
+        try {
+          const res = await fetch("/api/settings", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "저장 실패");
+          admSettingsMsg.textContent = "설정이 저장되었습니다. 화면을 새로고침합니다...";
+          window.setTimeout(function () {
+            window.location.href = "/admin?tab=settings";
+          }, 700);
+        } catch (err) {
+          admSettingsMsg.textContent = err.message;
+          admSettingsMsg.classList.add("is-error");
+        }
+      });
+    }
+
+    // 관리자 파일 업로드
+    const admDropzone = document.getElementById("admin-upload-dropzone");
+    const admFileInput = document.getElementById("admin-file-input");
+    const admFileList = document.getElementById("admin-upload-file-list");
+    const admUploadBtn = document.getElementById("admin-btn-upload");
+    const admUploadMsg = document.getElementById("admin-upload-msg");
+    const admSampleBtn = document.getElementById("admin-btn-load-sample");
+    let admSelectedFiles = [];
+
+    function updateAdmFiles(fileList) {
+      admSelectedFiles = Array.from(fileList || []);
+      if (admSelectedFiles.length === 0) {
+        admFileList.textContent = "선택된 파일 없음";
+        admUploadBtn.disabled = true;
+      } else {
+        const names = admSelectedFiles.slice(0, 5).map(function (f) { return f.name; }).join(", ");
+        const extra = admSelectedFiles.length > 5 ? " 외 " + (admSelectedFiles.length - 5) + "개" : "";
+        admFileList.textContent = admSelectedFiles.length + "개 파일 선택됨: " + names + extra;
+        admUploadBtn.disabled = false;
+      }
+    }
+
+    if (admFileInput) {
+      admFileInput.addEventListener("change", function () { updateAdmFiles(admFileInput.files); });
+    }
+    if (admDropzone) {
+      ["dragenter", "dragover"].forEach(function (ev) {
+        admDropzone.addEventListener(ev, function (e) { e.preventDefault(); admDropzone.classList.add("is-dragover"); });
+      });
+      ["dragleave", "drop"].forEach(function (ev) {
+        admDropzone.addEventListener(ev, function (e) { e.preventDefault(); admDropzone.classList.remove("is-dragover"); });
+      });
+      admDropzone.addEventListener("drop", function (e) {
+        if (e.dataTransfer && e.dataTransfer.files) updateAdmFiles(e.dataTransfer.files);
+      });
+    }
+
+    if (admUploadBtn) {
+      admUploadBtn.addEventListener("click", async function () {
+        if (admSelectedFiles.length === 0) return;
+        admUploadBtn.disabled = true;
+        admUploadMsg.textContent = "시간표 업로드 및 반영 중...";
+        admUploadMsg.classList.remove("is-error");
+        try {
+          const fd = new FormData();
+          admSelectedFiles.forEach(function (f) { fd.append("files", f); });
+          const res = await fetch("/api/upload", { method: "POST", body: fd });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "업로드 실패");
+          admUploadMsg.textContent =
+            "반영 완료! (" + data.summary.class_count + "개 학급 · 학생 " + data.summary.student_count + "명)";
+          window.setTimeout(function () {
+            window.location.href = "/admin?tab=settings";
+          }, 900);
+        } catch (err) {
+          admUploadMsg.textContent = err.message;
+          admUploadMsg.classList.add("is-error");
+          admUploadBtn.disabled = false;
+        }
+      });
+    }
+
+    if (admSampleBtn) {
+      admSampleBtn.addEventListener("click", async function () {
+        if (!window.confirm("현재 시간표를 1~3학년 가상 샘플 데이터로 교체할까요?")) return;
+        admSampleBtn.disabled = true;
+        admUploadMsg.textContent = "샘플 데이터 로드 중...";
+        admUploadMsg.classList.remove("is-error");
+        try {
+          const res = await fetch("/api/upload-sample", { method: "POST" });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "샘플 로드 실패");
+          admUploadMsg.textContent = "가상 샘플 데이터 반영 완료!";
+          window.setTimeout(function () {
+            window.location.href = "/admin?tab=settings";
+          }, 800);
+        } catch (err) {
+          admUploadMsg.textContent = err.message;
+          admUploadMsg.classList.add("is-error");
+          admSampleBtn.disabled = false;
+        }
+      });
+    }
+  })();
+</script>
+{% endblock %}

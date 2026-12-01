@@ -1,0 +1,343 @@
+{% extends "base.html" %}
+
+{% block title %}초기 설정 · {{ school_name }}{% endblock %}
+
+{% block content %}
+<div class="container-narrow">
+  <div class="setup-header">
+    <h1 class="display-headline">처음 오셨나요?</h1>
+    <p class="setup-lead">
+      학교 정보와 시정표를 확인하고 시간표 파일(리로스쿨 <code>.xls</code> 또는 표준 <code>.xlsx</code>)을 업로드하면 전학년 실시간 출석부가 바로 준비됩니다.
+    </p>
+  </div>
+
+  <!-- 1단계: 학교 기본 설정 & 시정표 & 선택형 PIN -->
+  <section class="setup-card" aria-labelledby="setup-step1-title">
+    <h2 id="setup-step1-title" class="setup-card-title">1. 학교 정보 · 시정표 · 선택형 PIN</h2>
+
+    <form id="setup-settings-form" class="settings-form">
+      <div class="form-row-grid">
+        <label class="form-field">
+          <span class="form-label">학교 이름</span>
+          <input type="text" id="cfg-school-name" class="apple-search-compact" maxlength="40" value="{{ config_public.school_name }}" required>
+        </label>
+
+        <label class="form-field">
+          <span class="form-label">점심시간 위치</span>
+          <select id="cfg-lunch-after" class="apple-select">
+            <option value="0" {% if config_public.lunch_after_period == 0 %}selected{% endif %}>표시 안 함</option>
+            {% for p_no in range(1, 9) %}
+            <option value="{{ p_no }}" {% if config_public.lunch_after_period == p_no %}selected{% endif %}>{{ p_no }}교시 뒤</option>
+            {% endfor %}
+          </select>
+        </label>
+
+        <label class="form-field">
+          <span class="form-label">점심시간</span>
+          <div class="time-pair">
+            <input type="time" id="cfg-lunch-start" class="apple-time" value="{{ config_public.lunch_schedule[0] }}">
+            <span>~</span>
+            <input type="time" id="cfg-lunch-end" class="apple-time" value="{{ config_public.lunch_schedule[1] }}">
+          </div>
+        </label>
+      </div>
+
+      <div class="schedule-editor-wrap">
+        <div class="schedule-editor-head">
+          <span class="form-label">교시별 일과 시간표</span>
+          <div class="schedule-btn-group">
+            <button type="button" id="btn-add-period" class="btn-pearl">+ 교시 추가</button>
+            <button type="button" id="btn-del-period" class="btn-pearl">- 마지막 삭제</button>
+          </div>
+        </div>
+        <div id="schedule-rows" class="schedule-editor-grid"></div>
+      </div>
+
+      <div class="form-row-grid pin-grid">
+        <label class="form-field">
+          <span class="form-label">
+            교사 접속 PIN (선택)
+            {% if config_public.access_pin_locked_by_env %}
+            <span class="pin-status-badge is-env">환경변수로 설정됨</span>
+            {% endif %}
+          </span>
+          <input
+            type="password"
+            id="cfg-access-pin"
+            class="apple-search-compact"
+            placeholder="{% if config_public.access_pin_locked_by_env %}환경변수(ACCESS_PIN) 우선 적용 중{% else %}비워두면 PIN 없이 접속{% endif %}"
+            maxlength="32"
+            {% if config_public.access_pin_locked_by_env %}disabled{% endif %}
+            autocomplete="new-password"
+          >
+        </label>
+
+        <label class="form-field">
+          <span class="form-label">
+            관리자 PIN (선택)
+            {% if config_public.admin_pin_locked_by_env %}
+            <span class="pin-status-badge is-env">환경변수로 설정됨</span>
+            {% endif %}
+          </span>
+          <input
+            type="password"
+            id="cfg-admin-pin"
+            class="apple-search-compact"
+            placeholder="{% if config_public.admin_pin_locked_by_env %}환경변수(ADMIN_PIN) 우선 적용 중{% else %}비워두면 관리자 바로 접속{% endif %}"
+            maxlength="32"
+            {% if config_public.admin_pin_locked_by_env %}disabled{% endif %}
+            autocomplete="new-password"
+          >
+        </label>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" id="btn-save-config" class="btn-pearl">설정 저장</button>
+        <span id="config-save-msg" class="inline-status-msg" role="status" aria-live="polite"></span>
+      </div>
+    </form>
+  </section>
+
+  <!-- 2단계: 시간표 파일 업로드 (리로스쿨 .xls / 표준 .xlsx) -->
+  <section class="setup-card" aria-labelledby="setup-step2-title">
+    <h2 id="setup-step2-title" class="setup-card-title">2. 전학년 시간표 파일 업로드</h2>
+    <p class="setup-desc">
+      <strong>리로스쿨 <code>.xls</code> 파일 묶음</strong>(교사 시간표 + 학급별 시간표 다중 선택) 또는
+      <strong>표준 <code>.xlsx</code> 통합 양식</strong>(파일 1개)을 모두 지원합니다.
+      파일명을 따로 바꿀 필요 없이 헤더와 학번을 보고 자동 인식합니다.
+    </p>
+
+    <div class="template-bar">
+      <a href="/api/template/standard.xlsx" class="btn-pearl">표준 엑셀 양식(.xlsx) 다운로드</a>
+      <button type="button" id="btn-load-sample" class="btn-pearl">가상 샘플 데이터(1~3학년)로 체험하기</button>
+    </div>
+
+    <label id="upload-dropzone" class="dropzone" for="timetable-file-input">
+      <input
+        id="timetable-file-input"
+        type="file"
+        multiple
+        accept=".xls,.xlsx"
+        class="sr-only"
+      >
+      <span class="dropzone-title">여기에 시간표 파일(.xls / .xlsx)을 끌어다 놓거나 클릭해 선택하세요</span>
+      <span id="upload-file-list" class="dropzone-sub">선택된 파일 없음</span>
+    </label>
+
+    <div class="form-actions">
+      <button type="button" id="btn-upload-submit" class="btn-pill-primary" disabled>시간표 업로드 및 시작하기</button>
+      <span id="upload-status-msg" class="inline-status-msg" role="status" aria-live="polite"></span>
+    </div>
+
+    <div id="upload-result-box" class="upload-result-box" hidden></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script id="initial-config-json" type="application/json">{{ config_public | tojson }}</script>
+<script>
+  (function () {
+    const cfg = JSON.parse(document.getElementById("initial-config-json").textContent || "{}");
+    const rowsBox = document.getElementById("schedule-rows");
+    const addBtn = document.getElementById("btn-add-period");
+    const delBtn = document.getElementById("btn-del-period");
+    const settingsForm = document.getElementById("setup-settings-form");
+    const saveMsg = document.getElementById("config-save-msg");
+
+    let periods = Object.keys(cfg.period_schedule || {})
+      .map(Number)
+      .sort(function (a, b) { return a - b; })
+      .map(function (pNo) {
+        const pair = cfg.period_schedule[String(pNo)] || ["08:30", "09:20"];
+        return { pNo: pNo, start: pair[0], end: pair[1] };
+      });
+
+    function renderPeriods() {
+      rowsBox.innerHTML = "";
+      periods.forEach(function (item, idx) {
+        const div = document.createElement("div");
+        div.className = "schedule-row";
+        div.innerHTML =
+          '<span class="schedule-pno">' + item.pNo + '교시</span>' +
+          '<input type="time" class="apple-time" data-p-start="' + idx + '" value="' + item.start + '" aria-label="' + item.pNo + '교시 시작">' +
+          '<span>~</span>' +
+          '<input type="time" class="apple-time" data-p-end="' + idx + '" value="' + item.end + '" aria-label="' + item.pNo + '교시 종료">';
+        rowsBox.appendChild(div);
+      });
+    }
+
+    function syncPeriodsFromDom() {
+      periods.forEach(function (item, idx) {
+        const s = rowsBox.querySelector('[data-p-start="' + idx + '"]');
+        const e = rowsBox.querySelector('[data-p-end="' + idx + '"]');
+        if (s && s.value) item.start = s.value;
+        if (e && e.value) item.end = e.value;
+      });
+    }
+
+    addBtn.addEventListener("click", function () {
+      syncPeriodsFromDom();
+      if (periods.length >= 12) return;
+      const nextNo = periods.length + 1;
+      periods.push({ pNo: nextNo, start: "16:20", end: "17:10" });
+      renderPeriods();
+    });
+
+    delBtn.addEventListener("click", function () {
+      syncPeriodsFromDom();
+      if (periods.length <= 1) return;
+      periods.pop();
+      renderPeriods();
+    });
+
+    renderPeriods();
+
+    async function saveSettings() {
+      syncPeriodsFromDom();
+      const scheduleMap = {};
+      periods.forEach(function (item) {
+        scheduleMap[String(item.pNo)] = [item.start, item.end];
+      });
+      const payload = {
+        school_name: document.getElementById("cfg-school-name").value.trim(),
+        lunch_after_period: Number(document.getElementById("cfg-lunch-after").value),
+        lunch_schedule: [
+          document.getElementById("cfg-lunch-start").value,
+          document.getElementById("cfg-lunch-end").value
+        ],
+        period_schedule: scheduleMap
+      };
+      const accInp = document.getElementById("cfg-access-pin");
+      const admInp = document.getElementById("cfg-admin-pin");
+      if (accInp && !accInp.disabled && accInp.value.trim() !== "") {
+        payload.access_pin = accInp.value.trim();
+      }
+      if (admInp && !admInp.disabled && admInp.value.trim() !== "") {
+        payload.admin_pin = admInp.value.trim();
+      }
+
+      const res = await fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "설정 저장 실패");
+      return data;
+    }
+
+    settingsForm.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      saveMsg.textContent = "저장 중...";
+      saveMsg.classList.remove("is-error");
+      try {
+        await saveSettings();
+        saveMsg.textContent = "학교 설정이 저장되었습니다.";
+      } catch (err) {
+        saveMsg.textContent = err.message;
+        saveMsg.classList.add("is-error");
+      }
+    });
+
+    // 파일 업로드 로직
+    const dropzone = document.getElementById("upload-dropzone");
+    const fileInput = document.getElementById("timetable-file-input");
+    const fileListEl = document.getElementById("upload-file-list");
+    const uploadBtn = document.getElementById("btn-upload-submit");
+    const uploadMsg = document.getElementById("upload-status-msg");
+    const resultBox = document.getElementById("upload-result-box");
+    const sampleBtn = document.getElementById("btn-load-sample");
+    let selectedFiles = [];
+
+    function updateSelectedFiles(fileList) {
+      selectedFiles = Array.from(fileList || []);
+      if (selectedFiles.length === 0) {
+        fileListEl.textContent = "선택된 파일 없음";
+        uploadBtn.disabled = true;
+      } else {
+        const names = selectedFiles.slice(0, 5).map(function (f) { return f.name; }).join(", ");
+        const extra = selectedFiles.length > 5 ? " 외 " + (selectedFiles.length - 5) + "개" : "";
+        fileListEl.textContent = selectedFiles.length + "개 파일 선택됨: " + names + extra;
+        uploadBtn.disabled = false;
+      }
+    }
+
+    fileInput.addEventListener("change", function () {
+      updateSelectedFiles(fileInput.files);
+    });
+
+    ["dragenter", "dragover"].forEach(function (evName) {
+      dropzone.addEventListener(evName, function (e) {
+        e.preventDefault();
+        dropzone.classList.add("is-dragover");
+      });
+    });
+    ["dragleave", "drop"].forEach(function (evName) {
+      dropzone.addEventListener(evName, function (e) {
+        e.preventDefault();
+        dropzone.classList.remove("is-dragover");
+      });
+    });
+    dropzone.addEventListener("drop", function (e) {
+      if (e.dataTransfer && e.dataTransfer.files) {
+        updateSelectedFiles(e.dataTransfer.files);
+      }
+    });
+
+    function showSuccessAndRedirect(summary) {
+      resultBox.hidden = false;
+      const gradesTxt = (summary.grades && summary.grades.length)
+        ? summary.grades.join("·") + "학년"
+        : "전학년";
+      resultBox.innerHTML =
+        "<strong>업로드 완료!</strong> " +
+        gradesTxt + " · " + summary.class_count + "개 학급 · 학생 " + summary.student_count + "명 · " +
+        "교사 " + summary.active_teacher_count + "명 · 수업 " + summary.lesson_count + "개가 등록되었습니다. " +
+        '<a href="/" class="result-go-link">출석부 시작하기 →</a>';
+      window.setTimeout(function () {
+        window.location.href = "/";
+      }, 900);
+    }
+
+    uploadBtn.addEventListener("click", async function () {
+      if (selectedFiles.length === 0) return;
+      uploadBtn.disabled = true;
+      uploadMsg.textContent = "설정 저장 및 시간표 분석 중...";
+      uploadMsg.classList.remove("is-error");
+      try {
+        await saveSettings();
+        const fd = new FormData();
+        selectedFiles.forEach(function (f) { fd.append("files", f); });
+        const res = await fetch("/api/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "업로드에 실패했습니다.");
+        uploadMsg.textContent = "등록 완료!";
+        showSuccessAndRedirect(data.summary);
+      } catch (err) {
+        uploadMsg.textContent = err.message;
+        uploadMsg.classList.add("is-error");
+        uploadBtn.disabled = false;
+      }
+    });
+
+    sampleBtn.addEventListener("click", async function () {
+      sampleBtn.disabled = true;
+      uploadMsg.textContent = "가상 샘플 데이터(1~3학년) 로드 중...";
+      uploadMsg.classList.remove("is-error");
+      try {
+        await saveSettings();
+        const res = await fetch("/api/upload-sample", { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "샘플 로드 실패");
+        uploadMsg.textContent = "샘플 데이터 등록 완료!";
+        showSuccessAndRedirect(data.summary);
+      } catch (err) {
+        uploadMsg.textContent = err.message;
+        uploadMsg.classList.add("is-error");
+        sampleBtn.disabled = false;
+      }
+    });
+  })();
+</script>
+{% endblock %}

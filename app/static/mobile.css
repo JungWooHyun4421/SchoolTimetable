@@ -1,0 +1,862 @@
+/*
+ * 모바일 전용 스타일시트 (B안: 세로 미니칩 카드 ↔ 가로 슬림 매트릭스 자동 전환 + D안: 상단 필터 접기)
+ * 데스크톱 화면(>768px & 일반 높이)에는 전혀 영향을 주지 않도록 모바일 미디어 쿼리 내부로 완전 격리합니다.
+ */
+
+/* 데스크톱 기본값: 모바일 전용 UI 요소 숨김 */
+.mobile-b-card-list,
+.mobile-filter-toggle,
+.mobile-only-all-btn {
+  display: none;
+}
+
+/* ==========================================================================
+   1. 모바일 공통 (스마트폰 세로 + 스마트폰 가로 모두 해당)
+   ========================================================================== */
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) {
+  .global-nav {
+    height: 36px;
+  }
+
+  .global-nav-inner {
+    padding-left: max(10px, env(safe-area-inset-left));
+    padding-right: max(10px, env(safe-area-inset-right));
+  }
+
+  .global-nav-link {
+    font-size: 13px;
+  }
+
+  .nav-home-btn {
+    width: 28px;
+    height: 28px;
+    min-height: 28px;
+    font-size: 14px;
+  }
+
+  .sub-nav-inner {
+    padding: 6px max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left));
+    gap: 6px;
+  }
+
+  .sub-nav-inner.is-stacked-subnav {
+    gap: 6px;
+  }
+
+  .sub-nav-top-row {
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+
+  .sub-nav-left,
+  .sub-nav-right,
+  .sub-nav-headcount {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+
+  .sub-nav-top-row .sub-nav-headcount,
+  .sub-nav-top-row .sub-nav-right {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+
+  .sub-nav-title {
+    font-size: 15px;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .present-headcount-badge {
+    padding: 3px 9px;
+    font-size: 12px;
+  }
+
+  .btn-pill-primary {
+    min-height: 28px;
+    height: 28px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .btn-pearl {
+    min-height: 28px;
+    height: 28px;
+    padding: 0 9px;
+    font-size: 12px;
+    border-radius: 8px;
+  }
+
+  .day-chip {
+    min-width: 28px;
+    height: 28px;
+    min-height: 28px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+
+  .chip-row {
+    gap: 4px;
+  }
+
+  .apple-select,
+  .apple-date,
+  .apple-search-compact,
+  .apple-search-input {
+    min-height: 30px;
+    height: 30px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .apple-search-compact {
+    flex: 1;
+    width: auto;
+    min-width: 110px;
+  }
+
+  /* D안: 모바일 전용 상단 필터 접기 버튼 및 접힘 동작 */
+  .mobile-filter-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 28px;
+    min-height: 28px;
+    padding: 0 9px;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--rounded-pill);
+    font-family: var(--font-text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: transform 0.12s ease, border-color 0.12s ease;
+  }
+
+  .mobile-filter-toggle:active {
+    transform: scale(0.95);
+  }
+
+  .mobile-filter-toggle[aria-expanded="true"] {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+    background-color: var(--color-today-col-bg);
+  }
+
+  body.is-mobile-filter-collapsed .sub-nav-controls-row.is-collapsible-controls {
+    display: none !important;
+  }
+
+  body.is-mobile-filter-collapsed .mobile-filter-item {
+    display: none !important;
+  }
+
+  body.is-mobile-filter-collapsed #admin-root .search-wrap {
+    display: none !important;
+  }
+
+  /* 공통 컨테이너 여백 축소 + 노치 Safe Area */
+  .container-narrow,
+  .container-wide {
+    padding-top: 8px;
+    padding-left: max(8px, env(safe-area-inset-left));
+    padding-right: max(8px, env(safe-area-inset-right));
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+
+  /* 첫 화면: 선생님 선택 컴팩트화 */
+  .display-headline {
+    font-size: 22px;
+    margin-bottom: 10px;
+  }
+
+  .top-entry-bar {
+    margin-bottom: 12px;
+    gap: 6px;
+  }
+
+  .search-wrap {
+    margin-bottom: 8px;
+  }
+
+  .admin-entry-btn {
+    min-height: 30px;
+    height: 30px;
+    padding: 0 14px;
+    font-size: 12px;
+  }
+
+  .teacher-grid {
+    gap: 8px;
+  }
+
+  .teacher-card {
+    min-height: 54px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    gap: 2px;
+  }
+
+  .teacher-card.is-recent {
+    padding: 10px 14px;
+  }
+
+  .teacher-card-name {
+    font-size: 14px;
+  }
+
+  .teacher-card-meta,
+  .recent-badge {
+    font-size: 11px;
+  }
+
+  .recent-badge {
+    padding: 2px 8px;
+  }
+
+  /* 담임 허브 화면 컴팩트화 */
+  .hub-grid {
+    margin-top: 12px;
+    gap: 10px;
+  }
+
+  .hub-card {
+    min-height: 100px;
+    padding: 18px 14px;
+    border-radius: 14px;
+  }
+
+  .hub-card-title {
+    font-size: 20px;
+  }
+
+  .hub-card-sub {
+    font-size: 12px;
+  }
+
+  /* 과목 시간표(리로스쿨) 모바일 컴팩트화 */
+  .riro-sheet {
+    margin: 4px auto 14px;
+    padding: 8px 6px;
+    border-radius: 12px;
+  }
+
+  .riro-title {
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+
+  .riro-table thead th {
+    height: 28px;
+    font-size: 12px;
+  }
+
+  .riro-table .period-idx-col {
+    width: 38px;
+    font-size: 11px;
+    padding: 2px;
+  }
+
+  .riro-pno {
+    font-size: 12px;
+  }
+
+  .riro-ptime {
+    font-size: 9px;
+    line-height: 1.1;
+    white-space: normal;
+  }
+
+  .riro-table tbody td,
+  .riro-box-link,
+  .riro-box-static {
+    height: 56px;
+    min-height: 56px;
+    padding: 3px 2px;
+    gap: 1px;
+  }
+
+  .riro-subj {
+    font-size: 11px;
+    line-height: 1.2;
+  }
+
+  .riro-teacher,
+  .riro-room {
+    font-size: 10px;
+    line-height: 1.15;
+  }
+
+  .riro-lunch-row td {
+    height: 22px !important;
+    font-size: 11px;
+  }
+
+  /* 관리자 학생 시간표 수정(편집기 & 과목 선택 모달) 모바일 컴팩트화 */
+  .tt-edit-bar {
+    margin-bottom: 8px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    gap: 8px;
+  }
+
+  .tt-student-strip {
+    max-height: 84px;
+    gap: 5px;
+  }
+
+  .tt-student-btn {
+    padding: 4px 9px;
+    font-size: 12px;
+  }
+
+  .tt-edit-status {
+    margin: -4px 0 8px;
+    font-size: 11px;
+  }
+
+  .tt-picker-backdrop {
+    padding: 8px;
+  }
+
+  .tt-picker-dialog {
+    max-height: 88dvh;
+    border-radius: 14px;
+  }
+
+  .tt-picker-head {
+    padding: 10px 14px;
+  }
+
+  .tt-picker-title {
+    font-size: 15px;
+  }
+
+  .tt-picker-filter-wrap {
+    padding: 6px 14px;
+  }
+
+  .tt-picker-list {
+    padding: 8px 10px 12px;
+    gap: 6px;
+  }
+
+  .tt-picker-item {
+    padding: 9px 11px;
+    font-size: 13px;
+    gap: 8px;
+  }
+
+  .tt-picker-subj {
+    font-size: 13px;
+  }
+
+  .tt-picker-current-tag {
+    padding: 1px 6px;
+    font-size: 11px;
+  }
+
+  .tt-picker-room {
+    padding: 2px 8px;
+    font-size: 12px;
+  }
+
+  .tt-picker-teacher {
+    font-size: 12px;
+  }
+
+  /* 과목 출석부(/roster) 모바일 컴팩트화 */
+  .roster-table {
+    font-size: 13px;
+  }
+
+  .roster-table th,
+  .roster-table td {
+    padding: 6px 8px;
+  }
+
+  .roster-table thead th {
+    font-size: 11px;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+
+  .roster-table .check-tap {
+    min-width: 34px;
+    min-height: 28px;
+  }
+
+  .roster-table .att-checkbox {
+    width: 18px;
+    height: 18px;
+  }
+
+  .roster-student-row.has-reason td {
+    padding-bottom: 2px;
+  }
+
+  .roster-reason-row td.roster-reason-cell {
+    padding: 2px 8px 6px;
+  }
+
+  .roster-reason-label {
+    font-size: 11px;
+    padding: 1px 6px;
+    margin-right: 6px;
+  }
+
+  .roster-reason-text {
+    font-size: 11px;
+  }
+}
+
+/* ==========================================================================
+   2. 모바일 세로 모드 전용: B안 7분할 미니칩 카드 뷰 (가로 스크롤 0)
+   ========================================================================== */
+@media (max-width: 768px) and (orientation: portrait) {
+  #homeroom-root > .card-sheet,
+  #admin-panel-students > .card-sheet {
+    display: none;
+  }
+
+  .mobile-only-all-btn:not([hidden]) {
+    display: inline-flex;
+  }
+
+  .mobile-b-card-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .mobile-b-card {
+    background-color: var(--color-canvas);
+    border: 1px solid var(--color-hairline);
+    border-radius: 11px;
+    padding: 7px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    content-visibility: auto;
+    contain-intrinsic-size: 76px;
+  }
+
+  .mobile-b-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .mobile-b-st-info {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .mobile-b-id {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--color-ink-muted-48);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mobile-b-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--color-ink);
+  }
+
+  .mobile-b-homeroom-meta {
+    font-size: 11px;
+    color: var(--color-ink-muted-48);
+  }
+
+  .mobile-b-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .mobile-day-btn {
+    height: 24px;
+    min-height: 24px;
+    padding: 0 8px;
+    border-radius: 7px;
+    font-size: 11px;
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+
+  .mobile-reason-input {
+    width: 100%;
+    max-width: 124px;
+    min-width: 72px;
+    height: 24px;
+    min-height: 24px;
+    padding: 0 6px;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    border: 1px solid var(--color-hairline);
+    border-radius: 6px;
+    font-family: var(--font-text);
+    font-size: 11px;
+  }
+
+  .mobile-b-reason-badge {
+    padding: 2px 7px;
+    border-radius: 6px;
+    background-color: var(--color-today-col-bg);
+    color: var(--color-primary);
+    font-size: 11px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 130px;
+  }
+
+  .mobile-b-period-strip {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 3px;
+  }
+
+  .mobile-pchip {
+    min-height: 36px;
+    padding: 4px 2px;
+    border-radius: 6px;
+    border: 1px solid var(--color-hairline);
+    background-color: var(--color-surface-pearl);
+    color: var(--color-ink);
+    font-family: var(--font-text);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    overflow: hidden;
+    transition: transform 0.1s ease, background-color 0.12s ease;
+  }
+
+  button.mobile-pchip:active {
+    transform: scale(0.95);
+  }
+
+  .mobile-pchip .mp-no {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--color-ink-muted-48);
+    line-height: 1.1;
+  }
+
+  .mobile-pchip .mp-subj {
+    font-size: 10px;
+    font-weight: 600;
+    width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: center;
+    line-height: 1.15;
+  }
+
+  .mobile-pchip.is-checked,
+  .mobile-pchip.is-present {
+    background-color: var(--color-primary);
+    border-color: var(--color-primary);
+    color: var(--color-on-primary);
+  }
+
+  .mobile-pchip.is-checked .mp-no,
+  .mobile-pchip.is-present .mp-no {
+    color: rgba(255, 255, 255, 0.85);
+  }
+
+  .mobile-pchip.is-live-updated {
+    box-shadow: 0 0 0 3px var(--color-live-pulse);
+  }
+
+  .mobile-pchip.is-empty {
+    background-color: #f2f2f7;
+    color: var(--color-ink-muted-48);
+    cursor: default;
+  }
+}
+
+/* ==========================================================================
+   3. 모바일 가로 모드 전용: B안 자동 슬림 매트릭스 전환 + 초슬림 상단 바
+   ========================================================================== */
+@media (max-width: 768px) and (orientation: landscape), (orientation: landscape) and (max-height: 520px) {
+  .mobile-b-card-list,
+  .mobile-only-all-btn {
+    display: none !important;
+  }
+
+  #homeroom-root > .card-sheet,
+  #admin-panel-students > .card-sheet {
+    display: block !important;
+  }
+
+  .global-nav {
+    height: 28px;
+  }
+
+  .global-nav-link {
+    font-size: 12px;
+  }
+
+  .nav-home-btn {
+    width: 22px;
+    height: 22px;
+    min-height: 22px;
+    font-size: 12px;
+  }
+
+  .sub-nav-inner {
+    padding: 3px max(12px, env(safe-area-inset-right)) 3px max(12px, env(safe-area-inset-left));
+    gap: 4px;
+  }
+
+  .sub-nav-inner.is-stacked-subnav {
+    gap: 4px;
+  }
+
+  .sub-nav-title {
+    font-size: 14px;
+  }
+
+  .btn-pill-primary,
+  .btn-pearl,
+  .mobile-filter-toggle,
+  .day-chip {
+    min-height: 24px;
+    height: 24px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  .present-headcount-badge {
+    padding: 2px 8px;
+    font-size: 11px;
+  }
+
+  .apple-select,
+  .apple-date,
+  .apple-search-compact,
+  .apple-search-input {
+    min-height: 26px;
+    height: 26px;
+    font-size: 11px;
+  }
+
+  .container-narrow,
+  .container-wide {
+    padding-top: 4px;
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+
+  .card-sheet {
+    border-radius: 10px;
+  }
+
+  .homeroom-scroll-box {
+    max-height: calc(100dvh - 74px);
+  }
+
+  body:not(.is-mobile-filter-collapsed) .homeroom-scroll-box {
+    max-height: calc(100dvh - 110px);
+  }
+
+  .hr-table {
+    font-size: 11px;
+  }
+
+  .hr-table th,
+  .hr-table td {
+    padding: 3px 5px !important;
+  }
+
+  .hr-table thead th {
+    font-size: 11px;
+    padding: 4px 5px !important;
+  }
+
+  .th-time {
+    display: none;
+  }
+
+  .sticky-col {
+    min-width: 78px !important;
+    max-width: 86px;
+    padding: 3px 6px !important;
+  }
+
+  .st-code {
+    display: block;
+    font-size: 10px;
+    line-height: 1.1;
+    margin-right: 0;
+  }
+
+  .st-name {
+    display: block;
+    font-size: 12px;
+    line-height: 1.15;
+  }
+
+  .bulk-col {
+    min-width: 102px !important;
+    max-width: 110px;
+    padding: 3px 5px !important;
+  }
+
+  .bulk-cell-stack {
+    gap: 3px;
+  }
+
+  .student-day-btn {
+    min-height: 22px !important;
+    height: 22px !important;
+    padding: 0 6px !important;
+    font-size: 11px !important;
+  }
+
+  .absence-reason-input {
+    min-width: 88px;
+    height: 22px !important;
+    min-height: 22px !important;
+    padding: 0 5px;
+    font-size: 11px !important;
+  }
+
+  .admin-reason-readonly {
+    padding: 2px 5px;
+    font-size: 10px;
+  }
+
+  .period-cell {
+    min-width: 68px !important;
+    max-width: 82px;
+    padding: 3px 4px !important;
+  }
+
+  .period-subj {
+    font-size: 11px;
+    line-height: 1.15;
+    max-width: 74px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin: 0 auto 2px;
+  }
+
+  .period-room {
+    font-size: 10px;
+    margin-top: 1px;
+  }
+
+  .admin-mini-dot {
+    min-width: 32px;
+    padding: 1px 5px;
+    font-size: 10px;
+  }
+
+  .check-tap {
+    min-width: 28px;
+    min-height: 22px;
+  }
+
+  .att-checkbox {
+    width: 17px;
+    height: 17px;
+  }
+
+  /* 과목 시간표 가로 모드 한 화면 압축 */
+  .riro-sheet {
+    margin: 2px auto 6px;
+    padding: 4px 6px;
+  }
+
+  .riro-title {
+    font-size: 13px;
+    margin-bottom: 3px;
+  }
+
+  .riro-table thead th {
+    height: 22px;
+    font-size: 11px;
+  }
+
+  .riro-ptime,
+  .riro-teacher {
+    display: none;
+  }
+
+  .riro-table tbody td,
+  .riro-box-link,
+  .riro-box-static {
+    height: 34px;
+    min-height: 34px;
+    flex-direction: row;
+    gap: 4px;
+    padding: 2px 4px;
+  }
+
+  .riro-subj,
+  .riro-room {
+    width: auto;
+    font-size: 11px;
+  }
+
+  .riro-lunch-row td {
+    height: 18px !important;
+    font-size: 10px;
+  }
+
+  /* 선생님 선택 / 허브 가로 모드 다단 배치 */
+  .display-headline {
+    font-size: 18px;
+    margin-bottom: 6px;
+  }
+
+  .top-entry-bar {
+    margin-bottom: 8px;
+  }
+
+  .teacher-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .teacher-card {
+    min-height: 44px;
+    padding: 6px 8px;
+  }
+
+  .hub-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 8px;
+    gap: 8px;
+  }
+
+  .hub-card {
+    min-height: 88px;
+    padding: 12px;
+  }
+}

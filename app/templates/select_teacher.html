@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+
+{% block title %}선생님 선택 · {{ school_name }}{% endblock %}
+
+{% block content %}
+<div class="container-narrow">
+  <h1 class="display-headline">선생님 선택</h1>
+
+  <div class="top-entry-bar">
+    <input
+      id="teacher-search"
+      type="search"
+      class="apple-search-input"
+      placeholder="선생님 이름 또는 담임 학급 검색"
+      aria-label="선생님 이름 또는 학급 검색"
+      autocomplete="off"
+    >
+    <a href="/admin" class="admin-entry-btn">관리자</a>
+  </div>
+
+  <div class="teacher-grid" id="teacher-grid">
+    {% for t in teachers %}
+    <a
+      href="{% if t.is_homeroom %}/hub?teacher={{ t.name | urlencode }}{% else %}/timetable?teacher={{ t.name | urlencode }}{% endif %}"
+      class="teacher-card {% if t.is_recent %}is-recent{% endif %}"
+      data-exact-name="{{ t.name }}"
+      data-teacher-name="{{ t.name }} {{ t.homeroom_code }} {{ t.homeroom_display_name }} {{ t.homeroom_badge }}"
+    >
+      <div class="teacher-card-main">
+        {% if t.is_recent %}
+        <span class="recent-badge">최근 선택</span>
+        {% endif %}
+        <span class="teacher-card-name">{{ t.name }}</span>
+      </div>
+      {% if t.is_homeroom %}
+      <span class="teacher-card-meta">{{ t.homeroom_badge }}</span>
+      {% endif %}
+    </a>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const STORAGE_KEY = "school_recent_teacher";
+    const grid = document.getElementById("teacher-grid");
+    const input = document.getElementById("teacher-search");
+    if (!grid) return;
+
+    const cards = Array.from(grid.querySelectorAll(".teacher-card"));
+
+    cards.forEach(function (card) {
+      card.addEventListener("click", function () {
+        const exact = card.getAttribute("data-exact-name") || "";
+        if (exact) {
+          try {
+            window.localStorage.setItem(STORAGE_KEY, exact);
+          } catch (_e) {}
+        }
+      });
+    });
+
+    function promoteRecentFromStorage() {
+      let stored = "";
+      try {
+        stored = window.localStorage.getItem(STORAGE_KEY) || "";
+      } catch (_e) {
+        return;
+      }
+      if (!stored) return;
+
+      const match = cards.find(function (c) {
+        return c.getAttribute("data-exact-name") === stored;
+      });
+      if (!match) return;
+
+      cards.forEach(function (c) {
+        c.classList.remove("is-recent");
+        const oldBadge = c.querySelector(".recent-badge");
+        if (oldBadge && c !== match) {
+          oldBadge.remove();
+        }
+      });
+
+      match.classList.add("is-recent");
+      const mainBox = match.querySelector(".teacher-card-main");
+      if (mainBox && !mainBox.querySelector(".recent-badge")) {
+        const badge = document.createElement("span");
+        badge.className = "recent-badge";
+        badge.textContent = "최근 선택";
+        mainBox.insertBefore(badge, mainBox.firstChild);
+      }
+      if (grid.firstElementChild !== match) {
+        grid.insertBefore(match, grid.firstElementChild);
+      }
+    }
+
+    promoteRecentFromStorage();
+    window.addEventListener("pageshow", promoteRecentFromStorage);
+
+    if (input) {
+      input.addEventListener("input", function () {
+        const q = input.value.trim().toLowerCase();
+        Array.from(grid.querySelectorAll(".teacher-card")).forEach(function (card) {
+          const name = (card.getAttribute("data-teacher-name") || "").toLowerCase();
+          card.style.display = (!q || name.includes(q)) ? "" : "none";
+        });
+      });
+    }
+  })();
+</script>
+{% endblock %}
