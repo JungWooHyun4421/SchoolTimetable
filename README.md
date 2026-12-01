@@ -27,8 +27,8 @@
 ### 방법 1. Docker Compose로 실행 (권장)
 
 ```bash
-git clone https://github.com/JungWooHyun4421/school-timetable-attendance.git
-cd school-timetable-attendance
+git clone https://github.com/JungWooHyun4421/SchoolTimetable.git
+cd SchoolTimetable
 
 # (선택) 환경변수 파일 생성 — PIN이나 포트를 지정하고 싶을 때만 수정
 cp .env.example .env
